@@ -7,36 +7,42 @@ import (
 
 	"github.com/gin-gonic/gin"
 	jwt "github.com/golang-jwt/jwt/v5"
+	"golang.org/x/oauth2"
 )
 
 const (
 	// stateCacheExpire state 参数缓存过期时间（5分钟）
 	stateCacheExpire = 5 * time.Minute
-	// sessionCacheExpire 会话缓存过期时间（24小时）
-	sessionCacheExpire = 24 * time.Hour
 )
 
 // Middleware 创建 OIDC 认证中间件
-func Middleware(config *OidcConfig, storage Storage) gin.HandlerFunc {
+func Middleware(config *Config, storage Storage) gin.HandlerFunc {
 	// 设置默认值
 	config.SetDefaults()
 
 	return func(c *gin.Context) {
 		path := c.Request.URL.Path
 
-		// 处理回调
-		if path == config.AuthCallbackPath {
-			handleCallback(c, config, storage)
+		oidcClient, err := newOidcClient(c, config)
+		if err != nil {
+			config.ErrorHandler(c, NewStatusError(http.StatusInternalServerError, fmt.Errorf("failed to create OIDC client: %w", err)))
 			return
 		}
 
-		// 验证认证
-		validateAuthentication(c, config, storage)
+		if path == config.AuthCallbackPath {
+			// 处理回调
+			handleCallback(c, oidcClient, storage)
+		} else {
+			// 验证认证
+			validateAuthentication(c, oidcClient, storage)
+		}
 	}
 }
 
 // handleCallback 处理 OIDC 回调
-func handleCallback(c *gin.Context, config *OidcConfig, storage Storage) {
+func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
+	config := oidcClient.GetConfig()
+
 	// 获取参数
 	code := c.Query("code")
 	state := c.Query("state")
@@ -61,7 +67,8 @@ func handleCallback(c *gin.Context, config *OidcConfig, storage Storage) {
 	}
 
 	// 验证 state（防 CSRF）
-	stateKey := "oidc_state:" + state
+	stateKey := config.StorageKeyPrefix + ":state:" + state
+
 	cachedState, found := storage.Get(stateKey)
 	if !found || cachedState != state {
 		config.ErrorHandler(c, NewStatusError(http.StatusBadRequest, fmt.Errorf("invalid state parameter")))
@@ -69,13 +76,6 @@ func handleCallback(c *gin.Context, config *OidcConfig, storage Storage) {
 	}
 	// 删除已使用的 state
 	storage.Delete(stateKey)
-
-	// 创建 OIDC 客户端
-	oidcClient, err := newOidcClient(c, config)
-	if err != nil {
-		config.ErrorHandler(c, err.(*StatusError))
-		return
-	}
 
 	// 交换授权码获取 token
 	token, err := oidcClient.ExchangeToken(code)
@@ -105,7 +105,7 @@ func handleCallback(c *gin.Context, config *OidcConfig, storage Storage) {
 	}
 
 	// 生成会话 ID
-	sessionID := generateSessionID(userInfo.Sub)
+	sessionID := generateSessionID(config.StorageKeyPrefix + ":session:" + userInfo.Sub)
 
 	// 存储会话信息到 cache
 	sessionData := map[string]interface{}{
@@ -115,6 +115,8 @@ func handleCallback(c *gin.Context, config *OidcConfig, storage Storage) {
 		"username":  userInfo.PreferredUsername,
 		"issued_at": time.Now().Unix(),
 	}
+
+	sessionCacheExpire := time.Duration(config.CookieMaxAge)
 	storage.Set(sessionID, sessionData, sessionCacheExpire)
 
 	// 设置 Cookie
@@ -123,18 +125,20 @@ func handleCallback(c *gin.Context, config *OidcConfig, storage Storage) {
 	// 重定向到原始页面或首页
 	redirectURL := c.Query("redirect")
 	if redirectURL == "" {
-		redirectURL = "/manager/"
+		redirectURL = "/"
 	}
 
 	config.RedirectHandler(c, redirectURL, IsDocumentRequest(c))
 }
 
 // validateAuthentication 验证认证
-func validateAuthentication(c *gin.Context, config *OidcConfig, storage Storage) {
+func validateAuthentication(c *gin.Context, oidcClient *oidcClient, storage Storage) {
+	config := oidcClient.GetConfig()
+
 	// 检查 Cookie
 	cookie, err := c.Cookie(config.CookieName)
 	if err != nil || cookie == "" {
-		redirectToLoginWithCache(c, config, storage)
+		redirectToLogin(c, oidcClient, storage)
 		return
 	}
 
@@ -144,7 +148,7 @@ func validateAuthentication(c *gin.Context, config *OidcConfig, storage Storage)
 		// 验证 JWT
 		sessionID, err = verifyJWT(cookie, config.CookieJwtSecret)
 		if err != nil {
-			redirectToLoginWithCache(c, config, storage)
+			redirectToLogin(c, oidcClient, storage)
 			return
 		}
 	} else {
@@ -154,7 +158,7 @@ func validateAuthentication(c *gin.Context, config *OidcConfig, storage Storage)
 	// 检查会话是否在 cache 中
 	sessionData, found := storage.Get(sessionID)
 	if !found {
-		redirectToLoginWithCache(c, config, storage)
+		redirectToLogin(c, oidcClient, storage)
 		return
 	}
 
@@ -165,40 +169,36 @@ func validateAuthentication(c *gin.Context, config *OidcConfig, storage Storage)
 	c.Next()
 }
 
-// redirectToLoginWithCache 重定向到登录页（带 cache）
-func redirectToLoginWithCache(c *gin.Context, config *OidcConfig, storage Storage) {
+// redirectToLogin 重定向到登录页
+func redirectToLogin(c *gin.Context, oidcClient *oidcClient, storage Storage) {
+	config := oidcClient.GetConfig()
+
 	// 生成安全的 state 参数
-	state, err := config.GenerateState()
+	state, err := oidcClient.GenerateState()
 	if err != nil {
 		config.ErrorHandler(c, NewStatusError(http.StatusInternalServerError, fmt.Errorf("failed to generate state: %w", err)))
 		return
 	}
 
 	// 存储 state 到 cache
-	stateKey := "oidc_state:" + state
+	stateKey := config.StorageKeyPrefix + ":state:" + state
 	storage.Set(stateKey, state, stateCacheExpire)
 
-	// 创建 OIDC 客户端
-	oidcClient, err := newOidcClient(c, config)
-	if err != nil {
-		config.ErrorHandler(c, err.(*StatusError))
-		return
-	}
-
-	// 构建授权 URL
-	authURL := oidcClient.GetAuthorizeUrl(state)
-
+	oauthOpts := make([]oauth2.AuthCodeOption, 0)
 	// 添加重定向参数
 	currentURL := c.Request.URL.String()
 	if currentURL != "" && currentURL != config.AuthCallbackPath {
-		authURL += "&redirect=" + currentURL
+		oauthOpts = append(oauthOpts, oauth2.SetAuthURLParam("redirect", currentURL))
 	}
+
+	// 构建授权 URL
+	authURL := oidcClient.GetAuthorizeUrl(state, oauthOpts...)
 
 	config.RedirectHandler(c, authURL, IsDocumentRequest(c))
 }
 
 // setAuthCookie 设置认证 Cookie
-func setAuthCookie(c *gin.Context, config *OidcConfig, sessionID string) {
+func setAuthCookie(c *gin.Context, config *Config, sessionID string) {
 	var cookieValue string
 
 	if config.CookieJwtStyle {
@@ -274,5 +274,5 @@ func verifyJWT(tokenString string, secret string) (string, error) {
 
 // generateSessionID 生成会话 ID
 func generateSessionID(sub string) string {
-	return fmt.Sprintf("oidc_session:%s:%d", sub, time.Now().Unix())
+	return fmt.Sprintf("%s:%d", sub, time.Now().Unix())
 }

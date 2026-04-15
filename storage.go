@@ -55,6 +55,10 @@ func (s *SyncMapStorage) Set(k string, x any, d time.Duration) {
 	s.items.Store(k, item)
 }
 
+func (s *SyncMapStorage) Delete(k string) {
+	s.items.Delete(k)
+}
+
 // Prune 清理过期数据
 func (s *SyncMapStorage) Prune() {
 	s.items.Range(func(k, v any) bool {

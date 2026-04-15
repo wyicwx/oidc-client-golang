@@ -16,7 +16,7 @@ func main() {
 
 	// 配置 OIDC 客户端
 	// 注意：以下为示例配置，请在生产环境中替换为实际值
-	config := &oidcclientgolang.OidcConfig{
+	config := &oidcclientgolang.Config{
 		// Cookie 配置
 		CookieName:      "oidc-auth-example",
 		CookieMaxAge:    24 * 60 * 60,                              // 24小时

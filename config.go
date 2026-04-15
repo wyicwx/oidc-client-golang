@@ -7,8 +7,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// OidcConfig OIDC 认证配置
-type OidcConfig struct {
+// Config OIDC 认证配置
+type Config struct {
 	// Cookie 配置
 	CookieName      string
 	CookieMaxAge    int
@@ -27,6 +27,9 @@ type OidcConfig struct {
 
 	// 回调配置
 	AuthCallbackPath string
+
+	// 缓存配置
+	StorageKeyPrefix string
 
 	// 处理器
 	ErrorHandler    func(*gin.Context, *StatusError)
@@ -55,7 +58,7 @@ func (e *StatusError) Code() int {
 }
 
 // SetDefaults 设置默认值
-func (c *OidcConfig) SetDefaults() {
+func (c *Config) SetDefaults() {
 	if c.CookieName == "" {
 		c.CookieName = "oidc-auth"
 	}
@@ -79,6 +82,9 @@ func (c *OidcConfig) SetDefaults() {
 	}
 	if c.AuthCallbackPath == "" {
 		c.AuthCallbackPath = "/oidc/callback"
+	}
+	if c.StorageKeyPrefix == "" {
+		c.StorageKeyPrefix = "oidc:"
 	}
 	if c.ErrorHandler == nil {
 		c.ErrorHandler = DefaultErrorHandler

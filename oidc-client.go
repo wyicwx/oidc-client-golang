@@ -6,29 +6,47 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/http"
+	"sync"
 
 	"github.com/coreos/go-oidc"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/oauth2"
 )
 
+// 全局 provider 资源缓存：IssuerURL → *ProviderResources
+var providerCache sync.Map
+
+// ProviderResources Provider 相关资源（Provider、Verifier、OAuth2Config）
+type ProviderResources struct {
+	Provider     *oidc.Provider
+	Verifier     *oidc.IDTokenVerifier
+	OAuth2Config *oauth2.Config
+}
+
 // oidcClient OIDC 客户端
 type oidcClient struct {
 	ctx       context.Context
-	config    *OidcConfig
-	provider  *oidc.Provider
-	verifier  *oidc.IDTokenVerifier
-	oauth2cfg *oauth2.Config
+	config    *Config
+	resources *ProviderResources
 }
 
-// newOidcClient 创建 OIDC 客户端
-func newOidcClient(c *gin.Context, config *OidcConfig) (*oidcClient, error) {
-	ctx := c.Request.Context()
+// getOrCreateProviderResources 获取或创建 Provider 资源
+func getOrCreateProviderResources(config *Config) (*ProviderResources, error) {
+	// 使用 IssuerURL + ClientID 作为缓存 key，确保不同配置有不同的缓存
+	cacheKey := config.IssuerURL + ":" + config.ClientID
+
+	// 先尝试从缓存获取
+	if cached, ok := providerCache.Load(cacheKey); ok {
+		return cached.(*ProviderResources), nil
+	}
+
+	// 缓存不存在，创建新的
+	ctx := context.Background()
 
 	// 创建 Provider
 	provider, err := oidc.NewProvider(ctx, config.IssuerURL)
 	if err != nil {
-		return nil, NewStatusError(http.StatusInternalServerError, fmt.Errorf("failed to create provider: %w", err))
+		return nil, fmt.Errorf("failed to create provider: %w", err)
 	}
 
 	// 创建 OAuth2 配置
@@ -45,16 +63,42 @@ func newOidcClient(c *gin.Context, config *OidcConfig) (*oidcClient, error) {
 		ClientID: config.ClientID,
 	})
 
+	resources := &ProviderResources{
+		Provider:     provider,
+		Verifier:     verifier,
+		OAuth2Config: oauth2cfg,
+	}
+
+	// 存入缓存（如果已经有其他 goroutine 创建了，使用已有的）
+	actual, loaded := providerCache.LoadOrStore(cacheKey, resources)
+	if loaded {
+		// 已经有其他 goroutine 创建了，使用已有的
+		return actual.(*ProviderResources), nil
+	}
+
+	return resources, nil
+}
+
+// newOidcClient 创建 OIDC 客户端（使用缓存的资源）
+func newOidcClient(c *gin.Context, config *Config) (*oidcClient, error) {
+	resources, err := getOrCreateProviderResources(config)
+	if err != nil {
+		return nil, err
+	}
+
 	return &oidcClient{
-		ctx:       ctx,
+		ctx:       c.Request.Context(),
 		config:    config,
-		provider:  provider,
-		verifier:  verifier,
-		oauth2cfg: oauth2cfg,
+		resources: resources,
 	}, nil
 }
 
-// generateState 生成随机 state 参数（防 CSRF）
+// GetConfig 获取 OIDC 客户端配置
+func (oc *oidcClient) GetConfig() *Config {
+	return oc.config
+}
+
+// GenerateState 生成随机 state 参数（防 CSRF）
 func (oc *oidcClient) GenerateState() (string, error) {
 	b := make([]byte, 32)
 	_, err := rand.Read(b)
@@ -65,13 +109,13 @@ func (oc *oidcClient) GenerateState() (string, error) {
 }
 
 // GetAuthorizeUrl 获取授权 URL
-func (oc *oidcClient) GetAuthorizeUrl(state string) string {
-	return oc.oauth2cfg.AuthCodeURL(state)
+func (oc *oidcClient) GetAuthorizeUrl(state string, opts ...oauth2.AuthCodeOption) string {
+	return oc.resources.OAuth2Config.AuthCodeURL(state, opts...)
 }
 
 // ExchangeToken 交换授权码获取 token
 func (oc *oidcClient) ExchangeToken(code string) (*oauth2.Token, error) {
-	token, err := oc.oauth2cfg.Exchange(oc.ctx, code)
+	token, err := oc.resources.OAuth2Config.Exchange(oc.ctx, code)
 	if err != nil {
 		return nil, NewStatusError(http.StatusBadRequest, fmt.Errorf("failed to exchange token: %w", err))
 	}
@@ -80,7 +124,7 @@ func (oc *oidcClient) ExchangeToken(code string) (*oauth2.Token, error) {
 
 // VerifyIDToken 验证 ID Token
 func (oc *oidcClient) VerifyIDToken(rawIDToken string) (*oidc.IDToken, error) {
-	idToken, err := oc.verifier.Verify(oc.ctx, rawIDToken)
+	idToken, err := oc.resources.Verifier.Verify(oc.ctx, rawIDToken)
 	if err != nil {
 		return nil, NewStatusError(http.StatusUnauthorized, fmt.Errorf("failed to verify ID token: %w", err))
 	}
