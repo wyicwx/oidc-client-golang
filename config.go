@@ -65,8 +65,10 @@ func (c *Config) SetDefaults() {
 	if c.CookieMaxAge == 0 {
 		c.CookieMaxAge = 24 * 60 * 60 // 24 小时
 	}
-	if c.CookieJwtSecret == "" {
-		panic("oidc: CookieJwtSecret is required")
+	if c.CookieJwtStyle {
+		if c.CookieJwtSecret == "" {
+			panic("oidc: CookieJwtSecret is required")
+		}
 	}
 	if c.IssuerURL == "" {
 		panic("oidc: IssuerURL is required")
