@@ -1,6 +1,7 @@
 package oidcclientgolang
 
 import (
+	"crypto/md5"
 	"fmt"
 	"net/http"
 	"time"
@@ -105,7 +106,7 @@ func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 	}
 
 	// 生成会话 ID
-	sessionID := generateSessionID(config.StorageKeyPrefix + ":session:" + userInfo.Sub)
+	sessionID := generateSessionID(userInfo.Sub)
 
 	// 存储会话信息到 cache
 	sessionData := map[string]interface{}{
@@ -117,7 +118,7 @@ func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 	}
 
 	sessionCacheExpire := time.Duration(config.CookieMaxAge)
-	storage.Set(sessionID, sessionData, sessionCacheExpire)
+	storage.Set(config.StorageKeyPrefix+":session:"+sessionID, sessionData, sessionCacheExpire)
 
 	// 设置 Cookie
 	setAuthCookie(c, config, sessionID)
@@ -156,7 +157,7 @@ func validateAuthentication(c *gin.Context, oidcClient *oidcClient, storage Stor
 	}
 
 	// 检查会话是否在 cache 中
-	sessionData, found := storage.Get(sessionID)
+	sessionData, found := storage.Get(config.StorageKeyPrefix + ":session:" + sessionID)
 	if !found {
 		redirectToLogin(c, oidcClient, storage)
 		return
@@ -274,5 +275,8 @@ func verifyJWT(tokenString string, secret string) (string, error) {
 
 // generateSessionID 生成会话 ID
 func generateSessionID(sub string) string {
-	return fmt.Sprintf("%s:%d", sub, time.Now().Unix())
+	// 使用 MD5 哈希 sub 和时间戳生成会话 ID
+	data := fmt.Sprintf("%s:%d", sub, time.Now().Unix())
+
+	return fmt.Sprintf("%x", md5.Sum([]byte(data)))
 }
