@@ -55,7 +55,7 @@ func newOidcClient(c *gin.Context, config *OidcConfig) (*oidcClient, error) {
 }
 
 // generateState 生成随机 state 参数（防 CSRF）
-func (oc *oidcClient) generateState() (string, error) {
+func (oc *oidcClient) GenerateState() (string, error) {
 	b := make([]byte, 32)
 	_, err := rand.Read(b)
 	if err != nil {

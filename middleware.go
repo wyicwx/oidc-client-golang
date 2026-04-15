@@ -1,17 +1,12 @@
 package oidcclientgolang
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/patrickmn/go-cache"
+	jwt "github.com/golang-jwt/jwt/v5"
 )
 
 const (
@@ -22,56 +17,26 @@ const (
 )
 
 // Middleware 创建 OIDC 认证中间件
-func Middleware(config *OidcConfig, cache *cache.Cache) gin.HandlerFunc {
+func Middleware(config *OidcConfig, storage Storage) gin.HandlerFunc {
 	// 设置默认值
 	config.SetDefaults()
 
 	return func(c *gin.Context) {
 		path := c.Request.URL.Path
 
-		// 跳过静态资源和回调路径
-		if shouldSkipAuth(path) {
-			c.Next()
-			return
-		}
-
 		// 处理回调
 		if path == config.AuthCallbackPath {
-			handleCallback(c, config, cache)
+			handleCallback(c, config, storage)
 			return
 		}
 
 		// 验证认证
-		validateAuthentication(c, config, cache)
+		validateAuthentication(c, config, storage)
 	}
-}
-
-// shouldSkipAuth 判断是否跳过认证
-func shouldSkipAuth(path string) bool {
-	// 跳过静态资源
-	if strings.HasPrefix(path, "/web/") ||
-		strings.HasPrefix(path, "/swagger/") ||
-		strings.HasSuffix(path, ".js") ||
-		strings.HasSuffix(path, ".css") ||
-		strings.HasSuffix(path, ".ico") ||
-		strings.HasSuffix(path, ".png") ||
-		strings.HasSuffix(path, ".jpg") ||
-		strings.HasSuffix(path, ".svg") ||
-		strings.HasSuffix(path, ".woff") ||
-		strings.HasSuffix(path, ".woff2") {
-		return true
-	}
-
-	// 跳过认证配置查询
-	if path == "/manager/auth/config" {
-		return true
-	}
-
-	return false
 }
 
 // handleCallback 处理 OIDC 回调
-func handleCallback(c *gin.Context, config *OidcConfig, cache *cache.Cache) {
+func handleCallback(c *gin.Context, config *OidcConfig, storage Storage) {
 	// 获取参数
 	code := c.Query("code")
 	state := c.Query("state")
@@ -97,13 +62,13 @@ func handleCallback(c *gin.Context, config *OidcConfig, cache *cache.Cache) {
 
 	// 验证 state（防 CSRF）
 	stateKey := "oidc_state:" + state
-	cachedState, found := cache.Get(stateKey)
+	cachedState, found := storage.Get(stateKey)
 	if !found || cachedState != state {
 		config.ErrorHandler(c, NewStatusError(http.StatusBadRequest, fmt.Errorf("invalid state parameter")))
 		return
 	}
 	// 删除已使用的 state
-	cache.Delete(stateKey)
+	storage.Delete(stateKey)
 
 	// 创建 OIDC 客户端
 	oidcClient, err := newOidcClient(c, config)
@@ -150,7 +115,7 @@ func handleCallback(c *gin.Context, config *OidcConfig, cache *cache.Cache) {
 		"username":  userInfo.PreferredUsername,
 		"issued_at": time.Now().Unix(),
 	}
-	cache.Set(sessionID, sessionData, sessionCacheExpire)
+	storage.Set(sessionID, sessionData, sessionCacheExpire)
 
 	// 设置 Cookie
 	setAuthCookie(c, config, sessionID)
@@ -165,11 +130,11 @@ func handleCallback(c *gin.Context, config *OidcConfig, cache *cache.Cache) {
 }
 
 // validateAuthentication 验证认证
-func validateAuthentication(c *gin.Context, config *OidcConfig, cache *cache.Cache) {
+func validateAuthentication(c *gin.Context, config *OidcConfig, storage Storage) {
 	// 检查 Cookie
 	cookie, err := c.Cookie(config.CookieName)
 	if err != nil || cookie == "" {
-		redirectToLoginWithCache(c, config, cache)
+		redirectToLoginWithCache(c, config, storage)
 		return
 	}
 
@@ -179,7 +144,7 @@ func validateAuthentication(c *gin.Context, config *OidcConfig, cache *cache.Cac
 		// 验证 JWT
 		sessionID, err = verifyJWT(cookie, config.CookieJwtSecret)
 		if err != nil {
-			redirectToLoginWithCache(c, config, cache)
+			redirectToLoginWithCache(c, config, storage)
 			return
 		}
 	} else {
@@ -187,9 +152,9 @@ func validateAuthentication(c *gin.Context, config *OidcConfig, cache *cache.Cac
 	}
 
 	// 检查会话是否在 cache 中
-	sessionData, found := cache.Get(sessionID)
+	sessionData, found := storage.Get(sessionID)
 	if !found {
-		redirectToLoginWithCache(c, config, cache)
+		redirectToLoginWithCache(c, config, storage)
 		return
 	}
 
@@ -201,18 +166,17 @@ func validateAuthentication(c *gin.Context, config *OidcConfig, cache *cache.Cac
 }
 
 // redirectToLoginWithCache 重定向到登录页（带 cache）
-func redirectToLoginWithCache(c *gin.Context, config *OidcConfig, cache *cache.Cache) {
-	// 生成 state 参数
-	stateBytes := make([]byte, 32)
-	// 使用 crypto/rand 生成更安全的随机数
-	for i := range stateBytes {
-		stateBytes[i] = byte(time.Now().UnixNano() >> (i * 8))
+func redirectToLoginWithCache(c *gin.Context, config *OidcConfig, storage Storage) {
+	// 生成安全的 state 参数
+	state, err := config.GenerateState()
+	if err != nil {
+		config.ErrorHandler(c, NewStatusError(http.StatusInternalServerError, fmt.Errorf("failed to generate state: %w", err)))
+		return
 	}
-	state := base64.URLEncoding.EncodeToString(stateBytes)
 
 	// 存储 state 到 cache
 	stateKey := "oidc_state:" + state
-	cache.Set(stateKey, state, stateCacheExpire)
+	storage.Set(stateKey, state, stateCacheExpire)
 
 	// 创建 OIDC 客户端
 	oidcClient, err := newOidcClient(c, config)
@@ -238,13 +202,24 @@ func setAuthCookie(c *gin.Context, config *OidcConfig, sessionID string) {
 	var cookieValue string
 
 	if config.CookieJwtStyle {
-		// 生成 JWT
-		jwt, err := generateJWT(sessionID, config.CookieJwtSecret, config.CookieMaxAge)
+		// 创建 JWT claims
+		claims := jwt.MapClaims{
+			"session_id": sessionID,
+			"exp":        time.Now().Add(time.Second * time.Duration(config.CookieMaxAge)).Unix(),
+			"iat":        time.Now().Unix(),
+		}
+
+		// 创建 JWT token
+		token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+
+		// 生成签名 token
+		tokenString, err := token.SignedString([]byte(config.CookieJwtSecret))
 		if err != nil {
 			config.ErrorHandler(c, NewStatusError(http.StatusInternalServerError, fmt.Errorf("failed to generate jwt: %w", err)))
 			return
 		}
-		cookieValue = jwt
+
+		cookieValue = tokenString
 	} else {
 		cookieValue = sessionID
 	}
@@ -261,75 +236,40 @@ func setAuthCookie(c *gin.Context, config *OidcConfig, sessionID string) {
 	)
 }
 
-// generateJWT 生成 JWT（简化版，使用 HMAC-SHA256）
-func generateJWT(sessionID, secret string, maxAge int) (string, error) {
-	// 构建 payload
-	payload := map[string]interface{}{
-		"session_id": sessionID,
-		"exp":        time.Now().Add(time.Duration(maxAge) * time.Second).Unix(),
-		"iat":        time.Now().Unix(),
-	}
-
-	// 编码 payload
-	payloadBytes, err := json.Marshal(payload)
-	if err != nil {
-		return "", err
-	}
-	payloadBase64 := base64.URLEncoding.EncodeToString(payloadBytes)
-
-	// 生成签名
-	h := hmac.New(sha256.New, []byte(secret))
-	h.Write([]byte(payloadBase64))
-	signature := base64.URLEncoding.EncodeToString(h.Sum(nil))
-
-	// 返回 JWT
-	return payloadBase64 + "." + signature, nil
-}
-
-// verifyJWT 验证 JWT（简化版，使用 HMAC-SHA256）
-func verifyJWT(jwt string, secret string) (string, error) {
-	parts := strings.Split(jwt, ".")
-	if len(parts) != 2 {
-		return "", fmt.Errorf("invalid jwt format")
-	}
-
-	payloadBase64 := parts[0]
-	signature := parts[1]
-
-	// 验证签名
-	h := hmac.New(sha256.New, []byte(secret))
-	h.Write([]byte(payloadBase64))
-	expectedSignature := base64.URLEncoding.EncodeToString(h.Sum(nil))
-
-	if signature != expectedSignature {
-		return "", fmt.Errorf("invalid jwt signature")
-	}
-
-	// 解码 payload
-	payloadBytes, err := base64.URLEncoding.DecodeString(payloadBase64)
-	if err != nil {
-		return "", err
-	}
-
-	var payload map[string]interface{}
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
-		return "", err
-	}
-
-	// 检查过期时间
-	if exp, ok := payload["exp"].(float64); ok {
-		if time.Now().Unix() > int64(exp) {
-			return "", fmt.Errorf("jwt expired")
+// verifyJWT 验证 JWT（使用标准 JWT 库）
+func verifyJWT(tokenString string, secret string) (string, error) {
+	// 解析 JWT
+	token, err := jwt.Parse(tokenString, func(token *jwt.Token) (interface{}, error) {
+		// 验证签名算法
+		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
 		}
+		return []byte(secret), nil
+	})
+
+	if err != nil {
+		return "", fmt.Errorf("failed to parse jwt: %w", err)
 	}
 
-	// 获取 session_id
-	sessionID, ok := payload["session_id"].(string)
-	if !ok {
-		return "", fmt.Errorf("invalid jwt payload")
+	// 验证 token 并提取 claims
+	if claims, ok := token.Claims.(jwt.MapClaims); ok && token.Valid {
+		// 检查过期时间
+		if exp, ok := claims["exp"].(float64); ok {
+			if time.Now().Unix() > int64(exp) {
+				return "", fmt.Errorf("jwt expired")
+			}
+		}
+
+		// 获取 session_id
+		sessionID, ok := claims["session_id"].(string)
+		if !ok {
+			return "", fmt.Errorf("invalid jwt payload")
+		}
+
+		return sessionID, nil
 	}
 
-	return sessionID, nil
+	return "", fmt.Errorf("invalid jwt token")
 }
 
 // generateSessionID 生成会话 ID
