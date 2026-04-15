@@ -5,36 +5,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/coreos/go-oidc"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/oauth2"
 )
-
-// MockStorage 用于测试的 mock 存储
-type MockStorage struct {
-	data map[string]interface{}
-}
-
-func NewMockStorage() *MockStorage {
-	return &MockStorage{
-		data: make(map[string]interface{}),
-	}
-}
-
-func (m *MockStorage) Set(key string, value interface{}, expire time.Duration) {
-	m.data[key] = value
-}
-
-func (m *MockStorage) Get(key string) (interface{}, bool) {
-	val, found := m.data[key]
-	return val, found
-}
-
-func (m *MockStorage) Delete(key string) {
-	delete(m.data, key)
-}
 
 // TestMiddlewareCachesProvider 测试 middleware 是否正确缓存 provider
 func TestMiddlewareCachesProvider(t *testing.T) {
@@ -61,7 +36,7 @@ func TestMiddlewareCachesProvider(t *testing.T) {
 		RedirectHandler:  DefaultRedirectHandler,
 	}
 
-	storage := NewMockStorage()
+	storage := NewSyncMapStorage()
 
 	// 创建 middleware（这会触发 provider 的创建）
 	middleware := Middleware(config, storage)
