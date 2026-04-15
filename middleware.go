@@ -117,7 +117,7 @@ func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 		"issued_at": time.Now().Unix(),
 	}
 
-	sessionCacheExpire := time.Duration(config.CookieMaxAge)
+	sessionCacheExpire := time.Duration(config.CookieMaxAge) * time.Second
 	storage.Set(config.StorageKeyPrefix+":session:"+sessionID, sessionData, sessionCacheExpire)
 
 	// 设置 Cookie
@@ -158,6 +158,7 @@ func validateAuthentication(c *gin.Context, oidcClient *oidcClient, storage Stor
 
 	// 检查会话是否在 cache 中
 	sessionData, found := storage.Get(config.StorageKeyPrefix + ":session:" + sessionID)
+
 	if !found {
 		redirectToLogin(c, oidcClient, storage)
 		return
