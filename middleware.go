@@ -4,6 +4,7 @@ import (
 	"crypto/md5"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -135,25 +136,42 @@ func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 // validateAuthentication 验证认证
 func validateAuthentication(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 	config := oidcClient.GetConfig()
+	var sessionID string
+	var err error
 
-	// 检查 Cookie
-	cookie, err := c.Cookie(config.CookieName)
-	if err != nil || cookie == "" {
-		redirectToLogin(c, oidcClient, storage)
-		return
+	// 尝试 Bearer token 认证（如果启用）
+	if config.EnableBearerTokenAuth {
+		if authHeader := c.GetHeader("Authorization"); authHeader != "" {
+			// 提取 Bearer token
+			if jwtToken := strings.TrimPrefix(authHeader, "Bearer "); jwtToken != authHeader {
+				// 验证 JWT token
+				if sid, jwtErr := verifyJWT(jwtToken, config.CookieJwtSecret); jwtErr == nil {
+					sessionID = sid
+				}
+				// 如果 JWT 验证失败，静默失败，尝试 Cookie 认证
+			}
+		}
 	}
 
-	// 验证 Cookie（如果是 JWT 模式）
-	var sessionID string
-	if config.CookieJwtStyle {
-		// 验证 JWT
-		sessionID, err = verifyJWT(cookie, config.CookieJwtSecret)
-		if err != nil {
+	// 回退到 Cookie 认证
+	if sessionID == "" {
+		cookie, cookieErr := c.Cookie(config.CookieName)
+		if cookieErr != nil || cookie == "" {
 			redirectToLogin(c, oidcClient, storage)
 			return
 		}
-	} else {
-		sessionID = cookie
+
+		// 验证 Cookie（如果是 JWT 模式）
+		if config.CookieJwtStyle {
+			// 验证 JWT
+			sessionID, err = verifyJWT(cookie, config.CookieJwtSecret)
+			if err != nil {
+				redirectToLogin(c, oidcClient, storage)
+				return
+			}
+		} else {
+			sessionID = cookie
+		}
 	}
 
 	// 检查会话是否在 cache 中

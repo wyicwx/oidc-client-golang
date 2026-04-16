@@ -8,6 +8,7 @@
 - ✅ **Provider 资源缓存**：使用 `sync.Map` 缓存 OIDC Provider，避免重复创建，提升性能
 - ✅ **灵活的存储抽象**：通过 `Storage` 接口支持多种存储后端
 - ✅ **双 Cookie 模式**：支持普通 Session ID 和 JWT 加密 Cookie
+- ✅ **Bearer Token 认证**：支持通过 Authorization 头发送 JWT token 进行认证
 - ✅ **CSRF 防护**：使用随机 state 参数防止 CSRF 攻击
 - ✅ **智能请求处理**：自动识别浏览器请求和 API 请求，返回适当的响应
 - ✅ **可扩展设计**：支持自定义错误处理器和重定向处理器
@@ -97,6 +98,9 @@ type Config struct {
 
     // 回调配置
     AuthCallbackPath string // 回调路径，默认 "/oidc/callback"
+
+    // Bearer Token 配置
+    EnableBearerTokenAuth bool // 是否启用 Bearer token 认证，默认 false
 
     // 缓存配置
     StorageKeyPrefix string // 存储键前缀，默认 "oidc:"
@@ -207,6 +211,37 @@ redisStorage := &RedisStorage{client: redisClient}
 r.Use(oidcclientgolang.Middleware(config, redisStorage))
 ```
 
+### 使用 Bearer Token 认证
+
+启用 Bearer token 认证后，客户端可以通过 `Authorization: Bearer <jwt_token>` 头进行认证：
+
+```go
+config := &oidcclientgolang.Config{
+    // ... 其他配置
+    CookieJwtStyle:       true,  // Bearer token 认证需要启用 JWT
+    CookieJwtSecret:      "your-secret-key-min-32-chars",
+    EnableBearerTokenAuth: true,  // 启用 Bearer token 认证
+}
+```
+
+**API 客户端使用示例**：
+
+```go
+// 1. 首次登录获取 Cookie（通过浏览器或 OIDC 流程）
+// 2. 从 Cookie 中提取 JWT token
+// 3. 在后续 API 请求中使用 Bearer token
+
+client := &http.Client{}
+req, _ := http.NewRequest("GET", "http://localhost:8080/api/user", nil)
+req.Header.Set("Authorization", "Bearer "+jwtToken)
+resp, err := client.Do(req)
+```
+
+**重要说明**：
+- Bearer token 认证需要启用 `CookieJwtStyle`
+- Bearer token 和 Cookie 认证可以同时使用，任一有效即可
+- 如果 Bearer token 无效，系统会自动回退到 Cookie 认证
+
 ## 认证流程
 
 1. **用户访问受保护资源**
@@ -229,8 +264,10 @@ r.Use(oidcclientgolang.Middleware(config, redisStorage))
    - 设置 Cookie 并重定向到原始页面
 
 5. **后续请求**
-   - 中间件验证 Cookie 中的会话
-   - 将用户信息存入 Gin Context
+   - 中间件检查 Bearer token 或 Cookie 中的会话信息
+   - 如果启用了 Bearer token 认证，优先验证 Authorization 头
+   - 如果 Bearer token 无效或未启用，回退到 Cookie 认证
+   - 验证通过后，将用户信息存入 Gin Context
    - 允许访问受保护资源
 
 ## API 文档
@@ -308,6 +345,11 @@ go test -v -cover ./...
 欢迎提交 Issue 和 Pull Request！
 
 ## 更新日志
+
+### v1.1.0
+- ✨ 新增 Bearer Token 认证支持
+- 📝 完善文档和测试用例
+- 🔧 优化配置验证逻辑
 
 ### v1.0.0
 - 初始版本发布

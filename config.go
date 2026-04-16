@@ -28,6 +28,9 @@ type Config struct {
 	// 回调配置
 	AuthCallbackPath string
 
+	// Bearer Token 配置
+	EnableBearerTokenAuth bool // 是否启用 Bearer token 认证（默认：false）
+
 	// 缓存配置
 	StorageKeyPrefix string
 
@@ -69,6 +72,10 @@ func (c *Config) SetDefaults() {
 		if c.CookieJwtSecret == "" {
 			panic("oidc: CookieJwtSecret is required")
 		}
+	}
+	// Bearer Token 认证依赖 JWT，必须启用 CookieJwtStyle
+	if c.EnableBearerTokenAuth && !c.CookieJwtStyle {
+		panic("oidc: EnableBearerTokenAuth requires CookieJwtStyle to be enabled")
 	}
 	if c.IssuerURL == "" {
 		panic("oidc: IssuerURL is required")

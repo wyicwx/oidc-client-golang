@@ -45,9 +45,10 @@ go mod download
    - 全局 `providerCache`: 使用 `sync.Map` 缓存 Provider 资源，避免重复创建
 
 2. **config.go**: 配置和错误处理
-   - `Config`: OIDC 认证配置结构体，包含 Cookie、OIDC、回调等配置
+   - `Config`: OIDC 认证配置结构体，包含 Cookie、OIDC、回调、Bearer token 等配置
    - `StatusError`: 带状态码的错误类型
    - 默认处理器：`DefaultErrorHandler`、`DefaultRedirectHandler`
+   - 配置验证：`SetDefaults()` 方法验证配置依赖关系（如 Bearer token 认证需要启用 JWT）
 
 3. **storage.go**: 存储抽象层
    - `Storage`: 存储接口，定义 Get/Set/Delete 方法
@@ -59,6 +60,8 @@ go mod download
    - `handleCallback`: 处理 OIDC 回调
    - `validateAuthentication`: 验证用户认证状态
    - 支持 JWT 和普通两种 Cookie 模式
+   - 支持 Bearer token 认证（通过 Authorization 头）
+   - Bearer token 和 Cookie 可以同时使用，任一有效即可
 
 ### 关键设计决策
 
