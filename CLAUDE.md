@@ -87,10 +87,18 @@ go mod download
    - 浏览器请求：执行 HTTP 重定向
    - API 请求：返回 JSON 响应（包含认证 URL）
 
+5. **Bearer Token 认证**
+   - 当 `EnableBearerTokenAuth=true` 时，支持通过 `Authorization: Bearer <jwt_token>` 头进行认证
+   - Bearer token 复用 Cookie 中的 JWT 机制，使用相同的签名和验证逻辑
+   - 优先验证 Bearer token，无效时自动回退到 Cookie 认证
+   - 需要启用 `CookieJwtStyle` 和设置 `CookieJwtSecret`
+
 ### 认证流程
 
 1. 用户访问受保护资源
-2. 中间件检查 Cookie 中的会话信息
+2. 中间件检查认证信息（按优先级）：
+   - 如果启用了 Bearer token 认证，检查 `Authorization: Bearer <token>` 头
+   - 如果 Bearer token 无效或未启用，检查 Cookie 中的会话信息
 3. 如果未认证：
    - 生成随机 state，存储到缓存
    - 重定向到 OIDC Provider 授权页面
@@ -109,11 +117,14 @@ go mod download
 
 ## 重要配置说明
 
-- `CookieJwtSecret`: 必须配置，用于 JWT 签名
+- `CookieJwtSecret`: 必须配置，用于 JWT 签名（Bearer token 认证也需要）
 - `IssuerURL`: OIDC Provider 的 URL
 - `ClientID`/`ClientSecret`: OAuth2 客户端凭证
 - `RedirectURL`: 回调 URL，必须与 Provider 配置一致
 - `AuthCallbackPath`: 回调路径，默认为 `/oidc/callback`
+- `EnableBearerTokenAuth`: 是否启用 Bearer token 认证（默认：false）
+  - 需要同时启用 `CookieJwtStyle`
+  - 复用 `CookieJwtSecret` 进行 JWT 签名验证
 
 ## 扩展点
 
@@ -121,6 +132,7 @@ go mod download
 2. **错误处理**: 配置 `Config.ErrorHandler`
 3. **重定向处理**: 配置 `Config.RedirectHandler`
 4. **Cookie 策略**: 配置 `CookieJwtStyle`、`CookieSecure`、`CookieHttpOnly` 等
+5. **Bearer Token 认证**: 配置 `EnableBearerTokenAuth` 启用 API 客户端支持
 
 ## 测试说明
 
