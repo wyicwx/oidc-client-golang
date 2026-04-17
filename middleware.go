@@ -48,7 +48,7 @@ func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 	// 获取参数
 	code := c.Query("code")
 	state := c.Query("state")
-	codeVerifier := c.Query("code_verifier") // 新增：接收 code_verifier
+	codeVerifier := c.Query("code_verifier")   // 新增：接收 code_verifier
 	errorParam := c.Query("error")
 	errorDescription := c.Query("error_description")
 
@@ -64,18 +64,12 @@ func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 		return
 	}
 
-	if state == "" {
-		config.ErrorHandler(c, NewStatusError(http.StatusBadRequest, fmt.Errorf("missing state parameter")))
-		return
-	}
+	// 判断是否使用 PKCE 校验逻辑：必须同时满足 EnablePKCE=true 且 codeVerifier 非空
+	isPKCEMode := config.EnablePKCE && codeVerifier != ""
 
-	// PKCE 模式下的特殊处理
-	if config.EnablePKCE {
-		// PKCE 模式下，必须提供 code_verifier
-		if codeVerifier == "" {
-			config.ErrorHandler(c, NewStatusError(http.StatusBadRequest, fmt.Errorf("PKCE is enabled but code_verifier is missing")))
-			return
-		}
+	var redirectURI string
+	if isPKCEMode {
+		// PKCE 模式下的验证
 
 		// 验证 code_verifier 长度（RFC 7636 要求 43-128 字符）
 		if len(codeVerifier) < 43 || len(codeVerifier) > 128 {
@@ -83,23 +77,27 @@ func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 			return
 		}
 
-		// 可选：验证 code_verifier 字符集（只包含字母、数字、'-'、'_'、'~'）
+		// 验证 code_verifier 字符集（只包含字母、数字、'-'、'.'、'_'、'~'）
 		if !isValidCodeVerifier(codeVerifier) {
 			config.ErrorHandler(c, NewStatusError(http.StatusBadRequest, fmt.Errorf("code_verifier contains invalid characters")))
 			return
 		}
 
-		// PKCE 模式下，state 由客户端生成，不需要验证 cache
-		// 但仍然需要检查 state 参数是否存在（基本的参数完整性检查）
+		// PKCE 模式下获取 redirect_uri 参数（从 callback URL 参数获取）
+		redirectURI = c.Query("redirect_uri")
+
+		// PKCE 模式下 state 参数是可选的（不验证缓存）
+		// 不做任何 state 验证，直接跳过
+
+	} else {
+		// 非 PKCE 模式：必须验证 state（防 CSRF）
 		if state == "" {
 			config.ErrorHandler(c, NewStatusError(http.StatusBadRequest, fmt.Errorf("missing state parameter")))
 			return
 		}
-		// 跳过 state 的 cache 验证，直接进行后续的 token 交换
-	} else {
-		// 非 PKCE 模式：验证 state（防 CSRF）
-		stateKey := config.StorageKeyPrefix + ":state:" + state
 
+		// 验证 state cache
+		stateKey := config.StorageKeyPrefix + ":state:" + state
 		cachedState, found := storage.Get(stateKey)
 		if !found || cachedState != state {
 			config.ErrorHandler(c, NewStatusError(http.StatusBadRequest, fmt.Errorf("invalid state parameter")))
@@ -109,8 +107,10 @@ func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 		storage.Delete(stateKey)
 	}
 
-	// 交换授权码获取 token（传递 code_verifier）
-	token, err := oidcClient.ExchangeToken(code, codeVerifier)
+	// 交换授权码获取 token
+	// PKCE 模式：传递 code_verifier 和 redirect_uri
+	// 非 PKCE 模式：传递空字符串作为 code_verifier 和 redirect_uri
+	token, err := oidcClient.ExchangeToken(code, codeVerifier, redirectURI)
 	if err != nil {
 		config.ErrorHandler(c, err.(*StatusError))
 		return
