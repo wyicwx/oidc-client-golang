@@ -113,9 +113,16 @@ func (oc *oidcClient) GetAuthorizeUrl(state string, opts ...oauth2.AuthCodeOptio
 	return oc.resources.OAuth2Config.AuthCodeURL(state, opts...)
 }
 
-// ExchangeToken 交换授权码获取 token
-func (oc *oidcClient) ExchangeToken(code string) (*oauth2.Token, error) {
-	token, err := oc.resources.OAuth2Config.Exchange(oc.ctx, code)
+// ExchangeToken 交换授权码获取 token (支持 PKCE)
+func (oc *oidcClient) ExchangeToken(code string, codeVerifier string) (*oauth2.Token, error) {
+	var opts []oauth2.AuthCodeOption
+
+	// 如果提供了 code_verifier，使用 PKCE 交换
+	if codeVerifier != "" {
+		opts = append(opts, oauth2.SetAuthURLParam("code_verifier", codeVerifier))
+	}
+
+	token, err := oc.resources.OAuth2Config.Exchange(oc.ctx, code, opts...)
 	if err != nil {
 		return nil, NewStatusError(http.StatusBadRequest, fmt.Errorf("failed to exchange token: %w", err))
 	}

@@ -48,6 +48,7 @@ func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 	// 获取参数
 	code := c.Query("code")
 	state := c.Query("state")
+	codeVerifier := c.Query("code_verifier") // 新增：接收 code_verifier
 	errorParam := c.Query("error")
 	errorDescription := c.Query("error_description")
 
@@ -68,19 +69,48 @@ func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 		return
 	}
 
-	// 验证 state（防 CSRF）
-	stateKey := config.StorageKeyPrefix + ":state:" + state
+	// PKCE 模式下的特殊处理
+	if config.EnablePKCE {
+		// PKCE 模式下，必须提供 code_verifier
+		if codeVerifier == "" {
+			config.ErrorHandler(c, NewStatusError(http.StatusBadRequest, fmt.Errorf("PKCE is enabled but code_verifier is missing")))
+			return
+		}
 
-	cachedState, found := storage.Get(stateKey)
-	if !found || cachedState != state {
-		config.ErrorHandler(c, NewStatusError(http.StatusBadRequest, fmt.Errorf("invalid state parameter")))
-		return
+		// 验证 code_verifier 长度（RFC 7636 要求 43-128 字符）
+		if len(codeVerifier) < 43 || len(codeVerifier) > 128 {
+			config.ErrorHandler(c, NewStatusError(http.StatusBadRequest, fmt.Errorf("code_verifier length must be between 43 and 128 characters, got %d", len(codeVerifier))))
+			return
+		}
+
+		// 可选：验证 code_verifier 字符集（只包含字母、数字、'-'、'_'、'~'）
+		if !isValidCodeVerifier(codeVerifier) {
+			config.ErrorHandler(c, NewStatusError(http.StatusBadRequest, fmt.Errorf("code_verifier contains invalid characters")))
+			return
+		}
+
+		// PKCE 模式下，state 由客户端生成，不需要验证 cache
+		// 但仍然需要检查 state 参数是否存在（基本的参数完整性检查）
+		if state == "" {
+			config.ErrorHandler(c, NewStatusError(http.StatusBadRequest, fmt.Errorf("missing state parameter")))
+			return
+		}
+		// 跳过 state 的 cache 验证，直接进行后续的 token 交换
+	} else {
+		// 非 PKCE 模式：验证 state（防 CSRF）
+		stateKey := config.StorageKeyPrefix + ":state:" + state
+
+		cachedState, found := storage.Get(stateKey)
+		if !found || cachedState != state {
+			config.ErrorHandler(c, NewStatusError(http.StatusBadRequest, fmt.Errorf("invalid state parameter")))
+			return
+		}
+		// 删除已使用的 state
+		storage.Delete(stateKey)
 	}
-	// 删除已使用的 state
-	storage.Delete(stateKey)
 
-	// 交换授权码获取 token
-	token, err := oidcClient.ExchangeToken(code)
+	// 交换授权码获取 token（传递 code_verifier）
+	token, err := oidcClient.ExchangeToken(code, codeVerifier)
 	if err != nil {
 		config.ErrorHandler(c, err.(*StatusError))
 		return
@@ -131,6 +161,23 @@ func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 	}
 
 	config.RedirectHandler(c, redirectURL, IsDocumentRequest(c))
+}
+
+// isValidCodeVerifier 验证 code_verifier 格式
+func isValidCodeVerifier(verifier string) bool {
+	if verifier == "" {
+		return false
+	}
+
+	// RFC 7636: code_verifier 只能包含字母、数字、'-'、'.'、'_'、'~'
+	for _, c := range verifier {
+		isAlphaNum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+		if !isAlphaNum && c != '-' && c != '.' && c != '_' && c != '~' {
+			return false
+		}
+	}
+
+	return true
 }
 
 // validateAuthentication 验证认证

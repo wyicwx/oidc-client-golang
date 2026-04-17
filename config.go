@@ -31,6 +31,9 @@ type Config struct {
 	// Bearer Token 配置
 	EnableBearerTokenAuth bool // 是否启用 Bearer token 认证（默认：false）
 
+	// PKCE 配置
+	EnablePKCE bool // 是否启用 PKCE 模式（默认：false）
+
 	// 缓存配置
 	StorageKeyPrefix string
 

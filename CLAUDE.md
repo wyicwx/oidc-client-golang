@@ -93,6 +93,14 @@ go mod download
    - 优先验证 Bearer token，无效时自动回退到 Cookie 认证
    - 需要启用 `CookieJwtStyle` 和设置 `CookieJwtSecret`
 
+6. **PKCE 认证**
+   - 当 `EnablePKCE=true` 时，支持原生客户端（如 iOS、Android）的 PKCE 认证
+   - code_verifier 由客户端生成并通过 callback 参数传递
+   - middleware 不负责生成和存储 code_verifier
+   - 验证 code_verifier 长度（43-128 字符）和字符集（RFC 7636）
+   - **PKCE 模式下不验证 state cache**：因为 state 由客户端生成，服务端 cache 中不存在
+   - 非 PKCE 模式仍然验证 state cache 以防止 CSRF 攻击
+
 ### 认证流程
 
 1. 用户访问受保护资源
@@ -125,6 +133,11 @@ go mod download
 - `EnableBearerTokenAuth`: 是否启用 Bearer token 认证（默认：false）
   - 需要同时启用 `CookieJwtStyle`
   - 复用 `CookieJwtSecret` 进行 JWT 签名验证
+- `EnablePKCE`: 是否启用 PKCE 模式（默认：false）
+  - 用于支持原生客户端（如 iOS、Android）的 PKCE 认证
+  - 启用后，callback 接口要求必须提供 `code_verifier` 参数
+  - code_verifier 由客户端生成并传递，middleware 不负责生成
+  - code_verifier 长度必须在 43-128 字符之间（RFC 7636）
 
 ## 扩展点
 
@@ -133,9 +146,96 @@ go mod download
 3. **重定向处理**: 配置 `Config.RedirectHandler`
 4. **Cookie 策略**: 配置 `CookieJwtStyle`、`CookieSecure`、`CookieHttpOnly` 等
 5. **Bearer Token 认证**: 配置 `EnableBearerTokenAuth` 启用 API 客户端支持
+6. **PKCE 认证**: 配置 `EnablePKCE` 启用原生客户端 PKCE 支持
+
+## 原生客户端 PKCE 支持
+
+对于 iOS、Android 等原生客户端，可以使用 PKCE 方式进行认证：
+
+1. 客户端生成 code_verifier（43-128 字符，字母数字 + -._~）
+2. 客户端计算 code_challenge = BASE64URL(SHA256(ASCII(code_verifier)))
+3. 客户端使用 code_challenge 发起授权请求
+4. 完成授权后，客户端将 code 和 code_verifier 一起发送到 callback
+5. Middleware 使用 code_verifier 完成 token 交换
+
+配置示例：
+```go
+config := &oidcclientgolang.Config{
+    // ... 其他配置 ...
+    EnablePKCE: true, // 启用 PKCE 支持
+}
+```
+
+### iOS 客户端集成示例
+
+```swift
+import CryptoKit
+
+// 1. 生成 code_verifier
+func generateCodeVerifier() -> String {
+    var bytes = [UInt8](repeating: 0, count: 32)
+    _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+    return Data(bytes).base64URLEncodedString()
+}
+
+// 2. 生成 code_challenge
+func generateCodeChallenge(verifier: String) -> String {
+    let data = verifier.data(using: .utf8)!
+    let hash = SHA256.hash(data: data)
+    return Data(hash).base64URLEncodedString()
+}
+
+// 3. 生成 state（也由客户端生成）
+func generateState() -> String {
+    var bytes = [UInt8](repeating: 0, count: 32)
+    _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+    return Data(bytes).base64URLEncodedString()
+}
+
+// 4. 发起授权请求
+let verifier = generateCodeVerifier()
+let challenge = generateCodeChallenge(verifier: verifier)
+let state = generateState()
+// 存储 verifier 和 state 到 Keychain
+storeInKeychain(verifier: verifier, state: state)
+
+// 构造授权 URL
+var components = URLComponents(string: "https://provider.com/authorize")!
+components.queryItems = [
+    URLQueryItem(name: "client_id", value: clientId),
+    URLQueryItem(name: "redirect_uri", value: redirectURI),
+    URLQueryItem(name: "response_type", value: "code"),
+    URLQueryItem(name: "scope", value: "openid profile email"),
+    URLQueryItem(name: "state", value: state),
+    URLQueryItem(name: "code_challenge", value: challenge),
+    URLQueryItem(name: "code_challenge_method", value: "S256"),
+]
+
+// 5. 完成 callback（将 code 和 code_verifier 一起发送）
+let callbackURL = "https://your-server.com/oidc/callback?code=\(code)&state=\(state)&code_verifier=\(verifier)"
+```
+
+**重要说明**：
+- 在 PKCE 模式下，`state` 和 `code_verifier` 都由客户端生成
+- 服务端不会验证 state cache（因为服务端没有存储客户端生成的 state）
+- 但客户端仍然应该使用 state 参数来防止 CSRF 攻击
+- 服务端会验证 code_verifier 的格式和长度
 
 ## 测试说明
 
 - `middleware_test.go`: 包含 provider 缓存相关的测试
+- `bearer_auth_test.go`: 包含 Bearer token 认证功能的测试
+  - 测试 Bearer token 有效时的认证
+  - 测试 Bearer token 无效时回退到 Cookie
+  - 测试禁用 Bearer token 时的行为
+  - 测试配置验证逻辑
+- `pkce_callback_test.go`: 包含 PKCE code_verifier 验证的单元测试
+  - 测试 code_verifier 格式验证
+  - 测试有效和无效的 code_verifier
+- `pkce_callback_integration_test.go`: 包含 PKCE 认证功能的集成测试
+  - 测试启用 PKCE 时 callback 接收 code_verifier
+  - 测试缺少 code_verifier 时的错误处理
+  - 测试 code_verifier 格式验证
+  - 测试向后兼容性
 - 测试使用真实的 Google Issuer URL 进行集成测试
-- 使用 Gin 测试模式（`gin.SetMode(gin.TestMode)`）
+- 使用 Gin 测试模式（`gin.SetMode(gin.TestMode)`)
