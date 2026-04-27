@@ -213,6 +213,8 @@ func validateAuthentication(c *gin.Context, oidcClient *oidcClient, storage Stor
 			// 验证 JWT
 			sessionID, err = verifyJWT(cookie, config.CookieJwtSecret)
 			if err != nil {
+				// JWT 验证失败，清理无效的 cookie
+				clearAuthCookie(c, config)
 				redirectToLogin(c, oidcClient, storage)
 				return
 			}
@@ -296,6 +298,21 @@ func setAuthCookie(c *gin.Context, config *Config, sessionID string) {
 		config.CookieName,
 		cookieValue,
 		config.CookieMaxAge,
+		"/",
+		"",
+		config.CookieSecure,
+		config.CookieHttpOnly,
+	)
+}
+
+// clearAuthCookie 清除认证 Cookie
+func clearAuthCookie(c *gin.Context, config *Config) {
+	c.SetSameSite(config.CookieSameSite)
+	// 通过设置 MaxAge 为 -1 来删除 cookie
+	c.SetCookie(
+		config.CookieName,
+		"",
+		-1, // MaxAge 为 -1 表示立即删除 cookie
 		"/",
 		"",
 		config.CookieSecure,
