@@ -227,6 +227,8 @@ func validateAuthentication(c *gin.Context, oidcClient *oidcClient, storage Stor
 	sessionData, found := storage.Get(config.StorageKeyPrefix + ":session:" + sessionID)
 
 	if !found {
+		// session 不存在，清理无效的 cookie
+		clearAuthCookie(c, config)
 		redirectToLogin(c, oidcClient, storage)
 		return
 	}
