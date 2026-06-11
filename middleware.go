@@ -48,7 +48,7 @@ func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 	// 获取参数
 	code := c.Query("code")
 	state := c.Query("state")
-	codeVerifier := c.Query("code_verifier")   // 新增：接收 code_verifier
+	codeVerifier := c.Query("code_verifier") // 新增：接收 code_verifier
 	errorParam := c.Query("error")
 	errorDescription := c.Query("error_description")
 
@@ -224,17 +224,18 @@ func validateAuthentication(c *gin.Context, oidcClient *oidcClient, storage Stor
 	}
 
 	// 检查会话是否在 cache 中
-	sessionData, found := storage.Get(config.StorageKeyPrefix + ":session:" + sessionID)
+	session, found := storage.Get(config.StorageKeyPrefix + ":session:" + sessionID)
+	sessionData, ok := session.(*SessionData)
 
-	if !found {
+	if !found || !ok {
 		// session 不存在，清理无效的 cookie
 		clearAuthCookie(c, config)
 		redirectToLogin(c, oidcClient, storage)
 		return
 	}
 
-		// 将用户信息存入 context
-		config.ContextHandler(c, sessionData.(*SessionData), sessionID)
+	// 将用户信息存入 context
+	config.ContextHandler(c, sessionData, sessionID)
 
 	c.Next()
 }
