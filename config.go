@@ -9,11 +9,11 @@ import (
 
 // SessionData 会话数据
 type SessionData struct {
-	Sub       string `json:"sub"`
-	Name      string `json:"name"`
-	Email     string `json:"email"`
-	Username  string `json:"username"`
-	IssuedAt  int64  `json:"issued_at"`
+	Sub      string `json:"sub"`
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	Nickname string `json:"nickname"`
+	IssuedAt int64  `json:"issuedAt"`
 }
 
 // Config OIDC 认证配置

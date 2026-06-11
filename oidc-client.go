@@ -144,11 +144,10 @@ func (oc *oidcClient) VerifyIDToken(rawIDToken string) (*oidc.IDToken, error) {
 
 // GetUserInfo 从 ID Token 中提取用户信息
 type UserInfo struct {
-	Sub               string `json:"sub"`
-	Name              string `json:"name"`
-	Email             string `json:"email"`
-	PreferredUsername string `json:"preferred_username"`
-	Picture           string `json:"picture"`
+	Sub      string `json:"sub"`
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	Nickname string `json:"nickname"`
 }
 
 // GetUserInfo 从 ID Token 中提取用户信息

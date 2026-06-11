@@ -70,7 +70,7 @@ func TestBearerTokenAuthentication(t *testing.T) {
 			Sub:      "user123",
 			Name:     "Test User",
 			Email:    "test@example.com",
-			Username: "testuser",
+			Nickname: "testuser",
 		}
 		storage.Set(config.StorageKeyPrefix+":session:"+sessionID, sessionData, time.Hour)
 

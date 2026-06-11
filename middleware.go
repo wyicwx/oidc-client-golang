@@ -145,7 +145,7 @@ func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 		Sub:      userInfo.Sub,
 		Name:     userInfo.Name,
 		Email:    userInfo.Email,
-		Username: userInfo.PreferredUsername,
+		Nickname: userInfo.Nickname,
 		IssuedAt: time.Now().Unix(),
 	}
 
