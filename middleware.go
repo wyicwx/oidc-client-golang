@@ -2,6 +2,7 @@ package oidcclientgolang
 
 import (
 	"crypto/md5"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -225,12 +226,17 @@ func validateAuthentication(c *gin.Context, oidcClient *oidcClient, storage Stor
 
 	// 检查会话是否在 cache 中
 	session, found := storage.Get(config.StorageKeyPrefix + ":session:" + sessionID)
-	sessionData, ok := session.(*SessionData)
 
-	if !found || !ok {
+	if !found {
 		// session 不存在，清理无效的 cookie
 		clearAuthCookie(c, config)
 		redirectToLogin(c, oidcClient, storage)
+		return
+	}
+
+	sessionData := &SessionData{}
+	if err := jsonCopy(session, sessionData); err != nil {
+		config.ErrorHandler(c, NewStatusError(http.StatusInternalServerError, fmt.Errorf("failed to decode session data: %w", err)))
 		return
 	}
 
@@ -364,4 +370,15 @@ func generateSessionID(sub string) string {
 	data := fmt.Sprintf("%s:%d", sub, time.Now().Unix())
 
 	return fmt.Sprintf("%x", md5.Sum([]byte(data)))
+}
+
+// jsonCopy 深拷贝 any 类型的值到目标结构体
+func jsonCopy(src any, dst any) error {
+	// 1. 将 any 序列化为 json bytes
+	bytes, err := json.Marshal(src)
+	if err != nil {
+		return err
+	}
+	// 2. 将 bytes 反序列化到目标结构体
+	return json.Unmarshal(bytes, dst)
 }
