@@ -66,11 +66,11 @@ func TestBearerTokenAuthentication(t *testing.T) {
 		}
 
 		// 存储会话数据
-		sessionData := map[string]interface{}{
-			"sub":      "user123",
-			"name":     "Test User",
-			"email":    "test@example.com",
-			"username": "testuser",
+		sessionData := &SessionData{
+			Sub:      "user123",
+			Name:     "Test User",
+			Email:    "test@example.com",
+			Username: "testuser",
 		}
 		storage.Set(config.StorageKeyPrefix+":session:"+sessionID, sessionData, time.Hour)
 
@@ -106,9 +106,9 @@ func TestBearerTokenAuthentication(t *testing.T) {
 		}
 
 		// 存储会话数据
-		sessionData := map[string]interface{}{
-			"sub":  "user456",
-			"name": "Cookie User",
+		sessionData := &SessionData{
+			Sub:  "user456",
+			Name: "Cookie User",
 		}
 		storage.Set(config.StorageKeyPrefix+":session:"+sessionID, sessionData, time.Hour)
 
@@ -179,8 +179,8 @@ func TestBearerTokenAuthentication(t *testing.T) {
 		}
 
 		// 存储会话数据
-		sessionData := map[string]interface{}{
-			"sub": "user789",
+		sessionData := &SessionData{
+			Sub: "user789",
 		}
 		storage.Set(disabledConfig.StorageKeyPrefix+":session:"+sessionID, sessionData, time.Hour)
 
@@ -216,9 +216,9 @@ func TestBearerTokenAuthentication(t *testing.T) {
 		}
 
 		// 存储会话数据
-		sessionData := map[string]interface{}{
-			"sub":  "user-bearer",
-			"name": "Bearer Only User",
+		sessionData := &SessionData{
+			Sub:  "user-bearer",
+			Name: "Bearer Only User",
 		}
 		storage.Set(config.StorageKeyPrefix+":session:"+sessionID, sessionData, time.Hour)
 
