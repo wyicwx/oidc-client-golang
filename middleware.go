@@ -140,12 +140,12 @@ func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 	sessionID := generateSessionID(userInfo.Sub)
 
 	// 存储会话信息到 cache
-	sessionData := map[string]interface{}{
-		"sub":       userInfo.Sub,
-		"name":      userInfo.Name,
-		"email":     userInfo.Email,
-		"username":  userInfo.PreferredUsername,
-		"issued_at": time.Now().Unix(),
+	sessionData := &SessionData{
+		Sub:      userInfo.Sub,
+		Name:     userInfo.Name,
+		Email:    userInfo.Email,
+		Username: userInfo.PreferredUsername,
+		IssuedAt: time.Now().Unix(),
 	}
 
 	sessionCacheExpire := time.Duration(config.CookieMaxAge) * time.Second
@@ -233,9 +233,8 @@ func validateAuthentication(c *gin.Context, oidcClient *oidcClient, storage Stor
 		return
 	}
 
-	// 将用户信息存入 context
-	c.Set("user", sessionData)
-	c.Set("session_id", sessionID)
+		// 将用户信息存入 context
+		config.ContextHandler(c, sessionData.(*SessionData), sessionID)
 
 	c.Next()
 }

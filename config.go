@@ -7,6 +7,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// SessionData 会话数据
+type SessionData struct {
+	Sub       string `json:"sub"`
+	Name      string `json:"name"`
+	Email     string `json:"email"`
+	Username  string `json:"username"`
+	IssuedAt  int64  `json:"issued_at"`
+}
+
 // Config OIDC 认证配置
 type Config struct {
 	// Cookie 配置
@@ -40,6 +49,7 @@ type Config struct {
 	// 处理器
 	ErrorHandler    func(*gin.Context, *StatusError)
 	RedirectHandler func(*gin.Context, string, bool)
+	ContextHandler  func(*gin.Context, *SessionData, string)
 }
 
 // StatusError 状态错误
@@ -104,6 +114,9 @@ func (c *Config) SetDefaults() {
 	if c.RedirectHandler == nil {
 		c.RedirectHandler = DefaultRedirectHandler
 	}
+	if c.ContextHandler == nil {
+		c.ContextHandler = DefaultContextHandler
+	}
 }
 
 // DefaultErrorHandler 默认错误处理器
@@ -124,6 +137,12 @@ func DefaultRedirectHandler(c *gin.Context, url string, isDocumentRequest bool) 
 		})
 	}
 	c.Abort()
+}
+
+// DefaultContextHandler 默认上下文处理器，将用户信息存入 gin context
+func DefaultContextHandler(c *gin.Context, sessionData *SessionData, sessionID string) {
+	c.Set("user", sessionData)
+	c.Set("session_id", sessionID)
 }
 
 // IsDocumentRequest 判断是否为文档请求
