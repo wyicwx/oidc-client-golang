@@ -147,6 +147,7 @@ func handleCallback(c *gin.Context, oidcClient *oidcClient, storage Storage) {
 		Email:    userInfo.Email,
 		Nickname: userInfo.Nickname,
 		IssuedAt: time.Now().Unix(),
+		Token:    token,
 	}
 
 	sessionCacheExpire := time.Duration(config.CookieMaxAge) * time.Second
@@ -238,6 +239,29 @@ func validateAuthentication(c *gin.Context, oidcClient *oidcClient, storage Stor
 	if err := jsonCopy(session, sessionData); err != nil {
 		config.ErrorHandler(c, NewStatusError(http.StatusInternalServerError, fmt.Errorf("failed to decode session data: %w", err)))
 		return
+	}
+
+	// 仅当存在 oauth2 token 且已过期时才尝试刷新。
+	// Token 为 nil 表示纯会话（如 Bearer/JWT 场景），不涉及 token 过期，直接放行。
+	if sessionData.Token != nil && !sessionData.Token.Valid() {
+		// 无 refresh_token 无法刷新，交由 ErrorHandler 处理
+		if sessionData.Token.RefreshToken == "" {
+			config.ErrorHandler(c, NewStatusError(http.StatusUnauthorized, fmt.Errorf("token is expired and no refresh token available")))
+			return
+		}
+
+		// 用 refresh_token 刷新 token
+		newToken, err := oidcClient.RefreshToken(sessionData.Token)
+		if err != nil {
+			config.ErrorHandler(c, err.(*StatusError))
+			return
+		}
+
+		// 刷新成功：更新会话数据并回写 storage（按 CookieMaxAge 续期）
+		sessionData.Token = newToken
+		sessionData.IssuedAt = time.Now().Unix()
+		sessionCacheExpire := time.Duration(config.CookieMaxAge) * time.Second
+		storage.Set(config.StorageKeyPrefix+":session:"+sessionID, sessionData, sessionCacheExpire)
 	}
 
 	// 将用户信息存入 context

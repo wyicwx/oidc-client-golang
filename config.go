@@ -5,15 +5,17 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/oauth2"
 )
 
 // SessionData 会话数据
 type SessionData struct {
-	Sub      string `json:"sub"`
-	Name     string `json:"name"`
-	Email    string `json:"email"`
-	Nickname string `json:"nickname"`
-	IssuedAt int64  `json:"issuedAt"`
+	Sub      string        `json:"sub"`
+	Name     string        `json:"name"`
+	Email    string        `json:"email"`
+	Nickname string        `json:"nickname"`
+	IssuedAt int64         `json:"issuedAt"`
+	Token    *oauth2.Token `json:"token"`
 }
 
 // Config OIDC 认证配置

@@ -133,6 +133,17 @@ func (oc *oidcClient) ExchangeToken(code string, codeVerifier string, redirectUR
 	return token, nil
 }
 
+// RefreshToken 使用 refresh_token 刷新 access token。
+// 传入的 token 已过期时，oauth2 的 TokenSource 会自动用其 RefreshToken
+// 向 Provider 的 token endpoint 换取新的 token。
+func (oc *oidcClient) RefreshToken(token *oauth2.Token) (*oauth2.Token, error) {
+	newToken, err := oc.resources.OAuth2Config.TokenSource(oc.ctx, token).Token()
+	if err != nil {
+		return nil, NewStatusError(http.StatusUnauthorized, fmt.Errorf("failed to refresh token: %w", err))
+	}
+	return newToken, nil
+}
+
 // VerifyIDToken 验证 ID Token
 func (oc *oidcClient) VerifyIDToken(rawIDToken string) (*oidc.IDToken, error) {
 	idToken, err := oc.resources.Verifier.Verify(oc.ctx, rawIDToken)
