@@ -1,6 +1,6 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to AI coding agents when working with code in this repository.
 
 ## 项目概述
 
@@ -78,9 +78,11 @@ go mod download
 
 3. **会话管理**
    - 使用 `Storage` 接口抽象会话存储
-   - Session ID 格式：`{sub}:{timestamp}`
+   - 会话数据为 `SessionData` 结构体（Sub/Name/Email/Nickname/IssuedAt/Token），经 JSON 序列化存入 Storage
+   - Session ID 格式：`md5({sub}:{timestamp})`
    - Cookie 可以是普通 Session ID 或 JWT 格式
    - JWT 模式下，Cookie 包含 session_id、exp、iat claims
+   - 认证通过后由 `Config.ContextHandler` 将 `*SessionData` 写入 `"user"`、会话 ID 写入 `"session_id"`
 
 4. **请求类型判断**
    - `IsDocumentRequest`: 通过 Accept 头判断是否为浏览器请求
@@ -103,6 +105,12 @@ go mod download
      - 从 callback URL 参数中获取 redirect_uri
      - 只在 PKCE 模式下传递给 Provider 进行 token 交换
      - 非 PKCE 模式不修改 redirect_uri 行为
+
+7. **Token 自动刷新**
+   - 每次请求检查会话中的 `oauth2.Token` 是否过期（`Token.Valid()`）
+   - 已过期且有 refresh_token：通过 `oidcClient.RefreshToken` 刷新，并按 `CookieMaxAge` 回写会话
+   - 已过期且无 refresh_token：返回 401
+   - `Token` 为 nil（纯会话）：直接放行
    - **config.RedirectURL**：继续用于 OAuth2 配置
    - 非 PKCE 模式仍然验证 state cache 以防止 CSRF 攻击
 
@@ -154,6 +162,7 @@ go mod download
 4. **Cookie 策略**: 配置 `CookieJwtStyle`、`CookieSecure`、`CookieHttpOnly` 等
 5. **Bearer Token 认证**: 配置 `EnableBearerTokenAuth` 启用 API 客户端支持
 6. **PKCE 认证**: 配置 `EnablePKCE` 启用原生客户端 PKCE 支持
+7. **上下文处理**: 配置 `Config.ContextHandler` 自定义用户信息写入 gin.Context 的方式
 
 ## 原生客户端 PKCE 支持
 
@@ -247,5 +256,9 @@ let callbackURL = "https://your-server.com/oidc/callback?code=\(code)&state=\(st
   - 测试 EnablePKCE=true 但 codeVerifier 为空时走非 PKCE 逻辑
   - 测试 code_verifier 格式验证
   - 测试向后兼容性
+- `refresh_test.go`: 包含 Token 自动刷新的测试（使用 mock OIDC provider）
+  - 测试 Token 为 nil 时不触发刷新
+  - 测试过期且无 refresh_token 时返回 401
+  - 测试过期且有 refresh_token 时刷新成功
 - 测试使用真实的 Google Issuer URL 进行集成测试
 - 使用 Gin 测试模式（`gin.SetMode(gin.TestMode)`)

@@ -15,19 +15,19 @@ func TestPKCECallbackIntegration(t *testing.T) {
 	t.Run("启用 PKCE 时 callback 接收 code_verifier", func(t *testing.T) {
 		// 创建启用 PKCE 的配置
 		config := &Config{
-			IssuerURL:             "https://accounts.google.com",
-			ClientID:              "test-client-id",
-			ClientSecret:          "test-client-secret",
-			RedirectURL:           "http://localhost:8080/oidc/callback",
-			CookieName:            "oidc-auth",
-			CookieMaxAge:          86400,
-			CookieJwtStyle:        true,
-			CookieJwtSecret:       "test-secret-key-min-32-chars-long",
-			CookieSecure:          false,
-			CookieHttpOnly:        true,
-			AuthCallbackPath:      "/oidc/callback",
-			StorageKeyPrefix:      "oidc:",
-			EnablePKCE:            true,
+			IssuerURL:        "https://accounts.google.com",
+			ClientID:         "test-client-id",
+			ClientSecret:     "test-client-secret",
+			RedirectURL:      "http://localhost:8080/oidc/callback",
+			CookieName:       "oidc-auth",
+			CookieMaxAge:     86400,
+			CookieJwtStyle:   true,
+			CookieJwtSecret:  "test-secret-key-min-32-chars-long",
+			CookieSecure:     false,
+			CookieHttpOnly:   true,
+			AuthCallbackPath: "/oidc/callback",
+			StorageKeyPrefix: "oidc:",
+			EnablePKCE:       true,
 		}
 		config.SetDefaults()
 
@@ -61,19 +61,19 @@ func TestPKCECallbackIntegration(t *testing.T) {
 	t.Run("PKCE 模式下不传递 state 也能成功", func(t *testing.T) {
 		// 创建启用 PKCE 的配置
 		config := &Config{
-			IssuerURL:             "https://accounts.google.com",
-			ClientID:              "test-client-id",
-			ClientSecret:          "test-client-secret",
-			RedirectURL:           "http://localhost:8080/oidc/callback",
-			CookieName:            "oidc-auth",
-			CookieMaxAge:          86400,
-			CookieJwtStyle:        true,
-			CookieJwtSecret:       "test-secret-key-min-32-chars-long",
-			CookieSecure:          false,
-			CookieHttpOnly:        true,
-			AuthCallbackPath:      "/oidc/callback",
-			StorageKeyPrefix:      "oidc:",
-			EnablePKCE:            true,
+			IssuerURL:        "https://accounts.google.com",
+			ClientID:         "test-client-id",
+			ClientSecret:     "test-client-secret",
+			RedirectURL:      "http://localhost:8080/oidc/callback",
+			CookieName:       "oidc-auth",
+			CookieMaxAge:     86400,
+			CookieJwtStyle:   true,
+			CookieJwtSecret:  "test-secret-key-min-32-chars-long",
+			CookieSecure:     false,
+			CookieHttpOnly:   true,
+			AuthCallbackPath: "/oidc/callback",
+			StorageKeyPrefix: "oidc:",
+			EnablePKCE:       true,
 		}
 		config.SetDefaults()
 
@@ -104,19 +104,19 @@ func TestPKCECallbackIntegration(t *testing.T) {
 	t.Run("PKCE 模式下传递 redirect_uri 参数", func(t *testing.T) {
 		// 创建启用 PKCE 的配置
 		config := &Config{
-			IssuerURL:             "https://accounts.google.com",
-			ClientID:              "test-client-id",
-			ClientSecret:          "test-client-secret",
-			RedirectURL:           "http://localhost:8080/oidc/callback",
-			CookieName:            "oidc-auth",
-			CookieMaxAge:          86400,
-			CookieJwtStyle:        true,
-			CookieJwtSecret:       "test-secret-key-min-32-chars-long",
-			CookieSecure:          false,
-			CookieHttpOnly:        true,
-			AuthCallbackPath:      "/oidc/callback",
-			StorageKeyPrefix:      "oidc:",
-			EnablePKCE:            true,
+			IssuerURL:        "https://accounts.google.com",
+			ClientID:         "test-client-id",
+			ClientSecret:     "test-client-secret",
+			RedirectURL:      "http://localhost:8080/oidc/callback",
+			CookieName:       "oidc-auth",
+			CookieMaxAge:     86400,
+			CookieJwtStyle:   true,
+			CookieJwtSecret:  "test-secret-key-min-32-chars-long",
+			CookieSecure:     false,
+			CookieHttpOnly:   true,
+			AuthCallbackPath: "/oidc/callback",
+			StorageKeyPrefix: "oidc:",
+			EnablePKCE:       true,
 		}
 		config.SetDefaults()
 
@@ -147,19 +147,19 @@ func TestPKCECallbackIntegration(t *testing.T) {
 	t.Run("EnablePKCE=true 但 codeVerifier 为空时走非 PKCE 逻辑", func(t *testing.T) {
 		// 创建启用 PKCE 的配置
 		config := &Config{
-			IssuerURL:             "https://accounts.google.com",
-			ClientID:              "test-client-id",
-			ClientSecret:          "test-client-secret",
-			RedirectURL:           "http://localhost:8080/oidc/callback",
-			CookieName:            "oidc-auth",
-			CookieMaxAge:          86400,
-			CookieJwtStyle:        true,
-			CookieJwtSecret:       "test-secret-key-min-32-chars-long",
-			CookieSecure:          false,
-			CookieHttpOnly:        true,
-			AuthCallbackPath:      "/oidc/callback",
-			StorageKeyPrefix:      "oidc:",
-			EnablePKCE:            true, // 启用 PKCE
+			IssuerURL:        "https://accounts.google.com",
+			ClientID:         "test-client-id",
+			ClientSecret:     "test-client-secret",
+			RedirectURL:      "http://localhost:8080/oidc/callback",
+			CookieName:       "oidc-auth",
+			CookieMaxAge:     86400,
+			CookieJwtStyle:   true,
+			CookieJwtSecret:  "test-secret-key-min-32-chars-long",
+			CookieSecure:     false,
+			CookieHttpOnly:   true,
+			AuthCallbackPath: "/oidc/callback",
+			StorageKeyPrefix: "oidc:",
+			EnablePKCE:       true, // 启用 PKCE
 		}
 		config.SetDefaults()
 
@@ -194,19 +194,19 @@ func TestPKCECallbackIntegration(t *testing.T) {
 
 	t.Run("启用 PKCE 但 code_verifier 格式无效", func(t *testing.T) {
 		config := &Config{
-			IssuerURL:             "https://accounts.google.com",
-			ClientID:              "test-client-id",
-			ClientSecret:          "test-client-secret",
-			RedirectURL:           "http://localhost:8080/oidc/callback",
-			CookieName:            "oidc-auth",
-			CookieMaxAge:          86400,
-			CookieJwtStyle:        true,
-			CookieJwtSecret:       "test-secret-key-min-32-chars-long",
-			CookieSecure:          false,
-			CookieHttpOnly:        true,
-			AuthCallbackPath:      "/oidc/callback",
-			StorageKeyPrefix:      "oidc:",
-			EnablePKCE:            true,
+			IssuerURL:        "https://accounts.google.com",
+			ClientID:         "test-client-id",
+			ClientSecret:     "test-client-secret",
+			RedirectURL:      "http://localhost:8080/oidc/callback",
+			CookieName:       "oidc-auth",
+			CookieMaxAge:     86400,
+			CookieJwtStyle:   true,
+			CookieJwtSecret:  "test-secret-key-min-32-chars-long",
+			CookieSecure:     false,
+			CookieHttpOnly:   true,
+			AuthCallbackPath: "/oidc/callback",
+			StorageKeyPrefix: "oidc:",
+			EnablePKCE:       true,
 		}
 		config.SetDefaults()
 
@@ -261,19 +261,19 @@ func TestPKCECallbackIntegration(t *testing.T) {
 
 	t.Run("禁用 PKCE 时向后兼容", func(t *testing.T) {
 		config := &Config{
-			IssuerURL:             "https://accounts.google.com",
-			ClientID:              "test-client-id",
-			ClientSecret:          "test-client-secret",
-			RedirectURL:           "http://localhost:8080/oidc/callback",
-			CookieName:            "oidc-auth",
-			CookieMaxAge:          86400,
-			CookieJwtStyle:        true,
-			CookieJwtSecret:       "test-secret-key-min-32-chars-long",
-			CookieSecure:          false,
-			CookieHttpOnly:        true,
-			AuthCallbackPath:      "/oidc/callback",
-			StorageKeyPrefix:      "oidc:",
-			EnablePKCE:            false, // 禁用 PKCE
+			IssuerURL:        "https://accounts.google.com",
+			ClientID:         "test-client-id",
+			ClientSecret:     "test-client-secret",
+			RedirectURL:      "http://localhost:8080/oidc/callback",
+			CookieName:       "oidc-auth",
+			CookieMaxAge:     86400,
+			CookieJwtStyle:   true,
+			CookieJwtSecret:  "test-secret-key-min-32-chars-long",
+			CookieSecure:     false,
+			CookieHttpOnly:   true,
+			AuthCallbackPath: "/oidc/callback",
+			StorageKeyPrefix: "oidc:",
+			EnablePKCE:       false, // 禁用 PKCE
 		}
 		config.SetDefaults()
 
@@ -285,19 +285,19 @@ func TestPKCECallbackIntegration(t *testing.T) {
 
 	t.Run("禁用 PKCE 时必须验证 state cache", func(t *testing.T) {
 		config := &Config{
-			IssuerURL:             "https://accounts.google.com",
-			ClientID:              "test-client-id",
-			ClientSecret:          "test-client-secret",
-			RedirectURL:           "http://localhost:8080/oidc/callback",
-			CookieName:            "oidc-auth",
-			CookieMaxAge:          86400,
-			CookieJwtStyle:        true,
-			CookieJwtSecret:       "test-secret-key-min-32-chars-long",
-			CookieSecure:          false,
-			CookieHttpOnly:        true,
-			AuthCallbackPath:      "/oidc/callback",
-			StorageKeyPrefix:      "oidc:",
-			EnablePKCE:            false, // 禁用 PKCE
+			IssuerURL:        "https://accounts.google.com",
+			ClientID:         "test-client-id",
+			ClientSecret:     "test-client-secret",
+			RedirectURL:      "http://localhost:8080/oidc/callback",
+			CookieName:       "oidc-auth",
+			CookieMaxAge:     86400,
+			CookieJwtStyle:   true,
+			CookieJwtSecret:  "test-secret-key-min-32-chars-long",
+			CookieSecure:     false,
+			CookieHttpOnly:   true,
+			AuthCallbackPath: "/oidc/callback",
+			StorageKeyPrefix: "oidc:",
+			EnablePKCE:       false, // 禁用 PKCE
 		}
 		config.SetDefaults()
 

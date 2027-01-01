@@ -1,28 +1,34 @@
 # OIDC Client Golang
 
-一个基于 Gin 框架的 OpenID Connect (OIDC) 认证中间件，为 Go 应用提供简单易用的 OAuth2/OIDC 身份验证功能。
+**English** | [简体中文](README.zh-CN.md)
 
-## 功能特性
+OpenID Connect (OIDC) authentication middleware for [Gin](https://github.com/gin-gonic/gin), providing straightforward OAuth2 / OIDC authentication for Go web applications.
 
-- ✅ **完整的 OIDC 流程支持**：授权码流程、ID Token 验证、用户信息提取
-- ✅ **Provider 资源缓存**：使用 `sync.Map` 缓存 OIDC Provider，避免重复创建，提升性能
-- ✅ **灵活的存储抽象**：通过 `Storage` 接口支持多种存储后端
-- ✅ **双 Cookie 模式**：支持普通 Session ID 和 JWT 加密 Cookie
-- ✅ **Bearer Token 认证**：支持通过 Authorization 头发送 JWT token 进行认证
-- ✅ **CSRF 防护**：使用随机 state 参数防止 CSRF 攻击
-- ✅ **智能请求处理**：自动识别浏览器请求和 API 请求，返回适当的响应
-- ✅ **可扩展设计**：支持自定义错误处理器和重定向处理器
-- ✅ **协程安全**：所有核心组件均为协程安全实现
+[![Go Reference](https://pkg.go.dev/badge/github.com/wyicwx/oidc-client-golang.svg)](https://pkg.go.dev/github.com/wyicwx/oidc-client-golang)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-## 安装
+## Features
+
+- ✅ **Complete OIDC authorization code flow**: authorize, callback, ID token verification, user info extraction
+- ✅ **Provider resource caching**: providers are cached by `IssuerURL + ClientID`, avoiding endpoint discovery on every request
+- ✅ **Storage abstraction**: plug in any backend via the `Storage` interface; ships with a goroutine-safe `SyncMapStorage`
+- ✅ **Two cookie modes**: plain session ID or signed JWT cookie
+- ✅ **Bearer token authentication**: API clients can authenticate with an `Authorization: Bearer <jwt>` header
+- ✅ **Automatic token refresh**: expired access tokens are refreshed using the refresh token
+- ✅ **PKCE support**: authorization code flow with PKCE for native clients such as iOS / Android
+- ✅ **CSRF protection**: random `state` parameter, single-use, expires after 5 minutes
+- ✅ **Browser / API detection**: browsers are redirected, API clients receive JSON
+- ✅ **Extensible**: custom error, redirect, and context handlers
+
+## Installation
 
 ```bash
-go get git.nas.hexwoo.com/hexwoo/oidc-client-golang
+go get github.com/wyicwx/oidc-client-golang
 ```
 
-## 快速开始
+Requires Go 1.25+.
 
-### 基本使用
+## Quick Start
 
 ```go
 package main
@@ -31,7 +37,7 @@ import (
     "net/http"
     "time"
 
-    oidcclientgolang "git.nas.hexwoo.com/hexwoo/oidc-client-golang"
+    oidcclientgolang "github.com/wyicwx/oidc-client-golang"
     "github.com/gin-gonic/gin"
     go_cache "github.com/patrickmn/go-cache"
 )
@@ -39,110 +45,123 @@ import (
 func main() {
     r := gin.Default()
 
-    // 配置 OIDC 客户端
     config := &oidcclientgolang.Config{
+        // Cookie
         CookieName:      "oidc-auth",
-        CookieMaxAge:    24 * 60 * 60,
+        CookieMaxAge:    24 * 60 * 60, // 24 hours (seconds)
         CookieJwtStyle:  true,
         CookieJwtSecret: "your-secret-key",
-        CookieSecure:    false,
+        CookieSecure:    false, // set to true in production
         CookieHttpOnly:  true,
         CookieSameSite:  http.SameSiteLaxMode,
 
+        // OIDC provider
         IssuerURL:    "https://your-oidc-provider.com",
         ClientID:     "your-client-id",
         ClientSecret: "your-client-secret",
         RedirectURL:  "http://localhost:8080/oidc/callback",
         Scopes:       []string{"openid", "profile", "email"},
 
+        // Callback path
         AuthCallbackPath: "/oidc/callback",
     }
 
-    // 创建缓存实例
+    // Storage backend: go-cache here, or the built-in oidcclientgolang.NewSyncMapStorage()
     cache := go_cache.New(5*time.Minute, 10*time.Minute)
 
-    // 应用中间件
-    r.Use(oidcclientgolang.Middleware(config, cache))
-
-    // 受保护的路由
-    r.GET("/protected", func(c *gin.Context) {
-        user, _ := c.Get("user")
-        c.JSON(200, gin.H{"user": user})
-    })
+    // Protect only the routes that require authentication
+    auth := r.Group("/")
+    auth.Use(oidcclientgolang.Middleware(config, cache))
+    {
+        auth.GET("/protected", func(c *gin.Context) {
+            user := c.MustGet("user").(*oidcclientgolang.SessionData)
+            sessionID := c.MustGet("session_id").(string)
+            c.JSON(http.StatusOK, gin.H{"sub": user.Sub, "session_id": sessionID})
+        })
+    }
 
     r.Run(":8080")
 }
 ```
 
-## 配置说明
+See [examples/examples.go](examples/examples.go) for a complete runnable example.
 
-### Config 结构体
+## Configuration
+
+### Config
 
 ```go
 type Config struct {
-    // Cookie 配置
-    CookieName      string        // Cookie 名称，默认 "oidc-auth"
-    CookieMaxAge    int           // Cookie 最大年龄（秒），默认 24 小时
-    CookieJwtStyle  bool          // 是否使用 JWT 格式 Cookie
-    CookieJwtSecret string        // JWT 签名密钥（必需）
-    CookieSecure    bool          // 是否仅 HTTPS 传输
-    CookieHttpOnly  bool          // 是否禁止 JavaScript 访问
-    CookieSameSite  http.SameSite // SameSite 策略
+    // Cookie
+    CookieName      string        // default "oidc-auth"
+    CookieMaxAge    int           // lifetime in seconds, default 24 hours
+    CookieJwtStyle  bool          // cookie value is a signed JWT
+    CookieJwtSecret string        // JWT signing secret, required when CookieJwtStyle is set
+    CookieSecure    bool          // HTTPS only
+    CookieHttpOnly  bool          // not accessible from JavaScript
+    CookieSameSite  http.SameSite // SameSite policy
 
-    // OIDC 配置
-    IssuerURL    string   // OIDC Provider URL（必需）
-    ClientID     string   // 客户端 ID（必需）
-    ClientSecret string   // 客户端密钥（必需）
-    RedirectURL  string   // 回调 URL（必需）
-    Scopes       []string // OAuth2 作用域，默认 ["openid", "profile", "email"]
+    // OIDC provider
+    IssuerURL    string   // required
+    ClientID     string   // required
+    ClientSecret string   // required
+    RedirectURL  string   // required, must match the registration at the provider
+    Scopes       []string // default ["openid", "profile", "email"]
 
-    // 回调配置
-    AuthCallbackPath string // 回调路径，默认 "/oidc/callback"
+    // Callback
+    AuthCallbackPath string // default "/oidc/callback"
 
-    // Bearer Token 配置
-    EnableBearerTokenAuth bool // 是否启用 Bearer token 认证，默认 false
+    // Bearer token
+    EnableBearerTokenAuth bool // default false; requires CookieJwtStyle
 
-    // 缓存配置
-    StorageKeyPrefix string // 存储键前缀，默认 "oidc:"
+    // PKCE
+    EnablePKCE bool // default false
 
-    // 处理器（可选）
-    ErrorHandler    func(*gin.Context, *StatusError)     // 自定义错误处理器
-    RedirectHandler func(*gin.Context, string, bool)     // 自定义重定向处理器
+    // Storage
+    StorageKeyPrefix string // default "oidc:"
+
+    // Optional handlers
+    ErrorHandler    func(*gin.Context, *StatusError)         // default DefaultErrorHandler
+    RedirectHandler func(*gin.Context, string, bool)         // default DefaultRedirectHandler
+    ContextHandler  func(*gin.Context, *SessionData, string) // default DefaultContextHandler
 }
 ```
 
-### 存储接口
+### Storage interface
 
 ```go
 type Storage interface {
-    Get(k string) (any, bool)        // 获取键值
-    Set(k string, x any, d time.Duration) // 设置键值和过期时间
-    Delete(k string)                 // 删除键值
+    Get(k string) (any, bool)
+    Set(k string, x any, d time.Duration)
+    Delete(k string)
 }
 ```
 
-项目提供了基于 `sync.Map` 的默认实现：
+The middleware uses it to persist `state` parameters and session data, with keys of the form `{StorageKeyPrefix}:state:{state}` and `{StorageKeyPrefix}:session:{sessionID}`. Any implementation that satisfies the interface works, e.g. [go-cache](https://github.com/patrickmn/go-cache) or Redis. A `sync.Map`-based implementation is bundled:
 
 ```go
 storage := oidcclientgolang.NewSyncMapStorage()
 ```
 
-## 使用示例
+> Note: the middleware reads session data back through JSON (un)marshaling, so the backend must be able to store structured objects (or their JSON representation).
 
-### 自定义处理器
+### Handlers
 
 ```go
-// 自定义错误处理器
-func customErrorHandler(c *gin.Context, err *oidcclientgolang.StatusError) {
-    c.JSON(err.Code(), gin.H{
-        "error": err.Error(),
-        "code":  err.Code(),
-    })
-    c.Abort()
-}
+// Error handler: returns JSON {"message": "..."} with the matching status code
+func DefaultErrorHandler(c *gin.Context, err *StatusError)
 
-// 自定义重定向处理器
-func customRedirectHandler(c *gin.Context, url string, isDocumentRequest bool) {
+// Redirect handler: 302 to url for browser requests, otherwise 401 JSON {"result": url}
+func DefaultRedirectHandler(c *gin.Context, url string, isDocumentRequest bool)
+
+// Context handler: stores the user info and session ID in the gin.Context
+func DefaultContextHandler(c *gin.Context, sessionData *SessionData, sessionID string)
+```
+
+Custom example:
+
+```go
+config.RedirectHandler = func(c *gin.Context, url string, isDocumentRequest bool) {
     if isDocumentRequest {
         c.Redirect(http.StatusFound, url)
     } else {
@@ -153,207 +172,185 @@ func customRedirectHandler(c *gin.Context, url string, isDocumentRequest bool) {
     }
     c.Abort()
 }
+```
 
-config := &oidcclientgolang.Config{
-    // ... 其他配置
-    ErrorHandler:    customErrorHandler,
-    RedirectHandler: customRedirectHandler,
+### Request type detection
+
+```go
+// A request is treated as a browser document request when its Accept header does not contain application/json
+func IsDocumentRequest(c *gin.Context) bool
+```
+
+## Accessing user info
+
+After successful authentication, the `ContextHandler` stores a `*SessionData` under `"user"` and the session ID under `"session_id"`:
+
+```go
+type SessionData struct {
+    Sub      string        `json:"sub"`      // unique user identifier
+    Name     string        `json:"name"`     // full name
+    Email    string        `json:"email"`    // email address
+    Nickname string        `json:"nickname"` // nickname
+    IssuedAt int64         `json:"issuedAt"` // session creation time (Unix seconds)
+    Token    *oauth2.Token `json:"token"`    // OAuth2 token (includes refresh_token)
 }
 ```
 
-### 获取用户信息
-
 ```go
-r.GET("/profile", func(c *gin.Context) {
-    userInterface, exists := c.Get("user")
-    if !exists {
-        c.JSON(401, gin.H{"error": "未认证"})
-        return
-    }
-
-    user := userInterface.(map[string]interface{})
-    c.JSON(200, gin.H{
-        "sub":      user["sub"],               // 用户唯一标识
-        "name":     user["name"],              // 用户姓名
-        "email":    user["email"],             // 用户邮箱
-        "username": user["username"],          // 用户名
-        "issued_at": user["issued_at"],        // 会话创建时间
+auth.GET("/profile", func(c *gin.Context) {
+    user := c.MustGet("user").(*oidcclientgolang.SessionData)
+    c.JSON(http.StatusOK, gin.H{
+        "sub":       user.Sub,
+        "name":      user.Name,
+        "email":     user.Email,
+        "nickname":  user.Nickname,
+        "issued_at": user.IssuedAt,
     })
 })
 ```
 
-### 使用不同存储后端
+## Bearer token authentication
 
-```go
-// 使用 Redis 作为存储后端（示例）
-type RedisStorage struct {
-    client *redis.Client
-}
-
-func (r *RedisStorage) Get(k string) (any, bool) {
-    val, err := r.client.Get(context.Background(), k).Result()
-    if err != nil {
-        return nil, false
-    }
-    return val, true
-}
-
-func (r *RedisStorage) Set(k string, x any, d time.Duration) {
-    r.client.Set(context.Background(), k, x, d)
-}
-
-func (r *RedisStorage) Delete(k string) {
-    r.client.Del(context.Background(), k)
-}
-
-// 使用 Redis 存储
-redisStorage := &RedisStorage{client: redisClient}
-r.Use(oidcclientgolang.Middleware(config, redisStorage))
-```
-
-### 使用 Bearer Token 认证
-
-启用 Bearer token 认证后，客户端可以通过 `Authorization: Bearer <jwt_token>` 头进行认证：
+Once enabled, API clients can use the same JWT as the cookie as a bearer token:
 
 ```go
 config := &oidcclientgolang.Config{
-    // ... 其他配置
-    CookieJwtStyle:       true,  // Bearer token 认证需要启用 JWT
-    CookieJwtSecret:      "your-secret-key-min-32-chars",
-    EnableBearerTokenAuth: true,  // 启用 Bearer token 认证
+    // ... other config
+    CookieJwtStyle:        true,
+    CookieJwtSecret:       "your-secret-key",
+    EnableBearerTokenAuth: true,
 }
 ```
 
-**API 客户端使用示例**：
-
 ```go
-// 1. 首次登录获取 Cookie（通过浏览器或 OIDC 流程）
-// 2. 从 Cookie 中提取 JWT token
-// 3. 在后续 API 请求中使用 Bearer token
-
-client := &http.Client{}
 req, _ := http.NewRequest("GET", "http://localhost:8080/api/user", nil)
 req.Header.Set("Authorization", "Bearer "+jwtToken)
-resp, err := client.Do(req)
 ```
 
-**重要说明**：
-- Bearer token 认证需要启用 `CookieJwtStyle`
-- Bearer token 和 Cookie 认证可以同时使用，任一有效即可
-- 如果 Bearer token 无效，系统会自动回退到 Cookie 认证
+- Bearer token and cookie authentication can be enabled together; either one being valid is sufficient
+- If the bearer token is invalid, the middleware silently falls back to cookie authentication
+- The bearer token is obtained the same way as the cookie: complete the OIDC flow once, then read the JWT value from the `CookieName` cookie
 
-## 认证流程
+## Automatic token refresh
 
-1. **用户访问受保护资源**
-   - 中间件检查 Cookie 中的会话信息
+The full `oauth2.Token` is stored in the session. On every request the middleware checks its validity:
 
-2. **未认证处理**
-   - 生成随机 state 参数（防 CSRF）
-   - 将 state 存储到缓存（5 分钟过期）
-   - 重定向到 OIDC Provider 授权页面
+- token valid → request proceeds
+- token expired and a `refresh_token` is present → the token is refreshed with the provider and the session is updated (extended by `CookieMaxAge`)
+- token expired and no `refresh_token` → `401` is returned
+- `Token` is nil (session-only) → request proceeds
 
-3. **用户授权**
-   - 用户在 Provider 页面完成登录授权
-   - Provider 携带授权码回调到应用
+To make use of this, make sure the provider issues refresh tokens for your authorization request (some providers require the explicit `offline_access` scope).
 
-4. **回调处理**
-   - 验证 state 参数
-   - 使用授权码交换 access_token 和 id_token
-   - 验证 ID Token 签名和有效性
-   - 提取用户信息创建会话
-   - 设置 Cookie 并重定向到原始页面
+## PKCE (native clients)
 
-5. **后续请求**
-   - 中间件检查 Bearer token 或 Cookie 中的会话信息
-   - 如果启用了 Bearer token 认证，优先验证 Authorization 头
-   - 如果 Bearer token 无效或未启用，回退到 Cookie 认证
-   - 验证通过后，将用户信息存入 Gin Context
-   - 允许访问受保护资源
-
-## API 文档
-
-### Middleware 函数
+Native clients such as iOS / Android apps can authenticate with PKCE:
 
 ```go
+config := &oidcclientgolang.Config{
+    // ... other config
+    EnablePKCE: true,
+}
+```
+
+Flow:
+
+1. The client generates a `code_verifier` (43–128 characters, `[A-Za-z0-9-._~]`)
+2. The client computes `code_challenge = BASE64URL(SHA256(code_verifier))`
+3. The client starts the authorization request with `code_challenge` and `code_challenge_method=S256`
+4. After authorization, the client calls `{AuthCallbackPath}?code=...&code_verifier=...&redirect_uri=...`
+5. The middleware exchanges the code using the `code_verifier` (and `redirect_uri`) and sets the cookie
+
+Notes:
+
+- **Dynamic detection**: PKCE mode is only entered when `EnablePKCE=true` *and* the callback carries a `code_verifier`; otherwise the regular flow is used
+- **`state` is optional**: in PKCE mode the `state` cache is not verified (state is generated by the client), but clients should still validate it themselves to prevent CSRF
+- **`redirect_uri`**: in PKCE mode it is read from the callback query and forwarded to the provider; outside PKCE mode `Config.RedirectURL` is always used
+- The server validates the length and character set of `code_verifier` (RFC 7636)
+
+## Authentication flow
+
+```text
+  |Browser                        |Middleware                     |Provider |
+  |                               |                               |         |
+  | GET /protected                |                               |         |
+  |------------------------>      |                               |         |
+  |                               | no valid cookie/bearer        |         |
+  | 302 -> authorize URL          |                               |         |
+  |<------------------------      |                               |         |
+  |                               |                               |         |
+  | GET /authorize                |                               |         |
+  |------------------------------------------------------------------------>|
+  | 302 -> callback?code          |                               |         |
+  |------------------------------------------------------------------------<|
+  |                               |                               |         |
+  | GET /oidc/callback            |                               |         |
+  |------------------------>      | verify state / code_verifier  |         |
+  |                               | POST /token (code)            |         |
+  |                               |--------------------------->   |         |
+  |                               | id_token + access_token       |         |
+  |                               |<---------------------------   |         |
+  |                               | verify ID token, open session |         |
+  | 302 -> original page + cookie |                               |         |
+  |<------------------------      |                               |         |
+```
+
+1. The user accesses a protected resource
+2. The middleware checks the bearer token, then the cookie session; if neither is valid it generates a `state`, stores it in the storage, and redirects to the authorization page
+3. The user authenticates at the provider, which calls back to `AuthCallbackPath`
+4. The middleware validates `state` (or the PKCE `code_verifier`), exchanges the code, and verifies the ID token
+5. A session is created in the storage, the cookie is set, and the user is redirected back to the original page
+6. Subsequent requests are authenticated via the session; expired access tokens are refreshed automatically
+
+## API overview
+
+```go
+// Create the middleware
 func Middleware(config *Config, storage Storage) gin.HandlerFunc
-```
 
-创建 OIDC 认证中间件。
-
-### 辅助函数
-
-```go
-func IsDocumentRequest(c *gin.Context) bool
-```
-
-判断请求是否为浏览器文档请求（通过 Accept 头判断）。
-
-```go
+// Error with an HTTP status code
 func NewStatusError(code int, err error) *StatusError
+
+// Whether the request is a browser document request
+func IsDocumentRequest(c *gin.Context) bool
+
+// Bundled storage
+func NewSyncMapStorage() *SyncMapStorage
 ```
 
-创建带状态码的错误对象。
-
-## 测试
+## Testing
 
 ```bash
-# 运行所有测试
 go test -v ./...
-
-# 运行特定测试
 go test -v -run TestMiddlewareCachesProvider
-
-# 查看测试覆盖率
 go test -v -cover ./...
 ```
 
-## 架构设计
+| File | Coverage |
+|---|---|
+| `middleware_test.go` | Provider caching |
+| `bearer_auth_test.go` | Bearer token authentication and config validation |
+| `pkce_callback_test.go` | `code_verifier` format validation |
+| `pkce_callback_integration_test.go` | PKCE callback integration flow |
+| `refresh_test.go` | Automatic token refresh |
 
-### Provider 资源缓存
+## Architecture
 
-项目使用全局 `sync.Map` 缓存 OIDC Provider 资源：
+- **Provider cache**: global `sync.Map` keyed by `IssuerURL + ":" + ClientID`, holding the `Provider`, `IDTokenVerifier`, and `oauth2.Config`
+- **Session management**: session ID is `md5(sub:timestamp)`; session data is stored in the storage with a TTL of `CookieMaxAge`
+- **Concurrency safety**: both the provider cache and `SyncMapStorage` are built on `sync.Map` with no explicit locking
 
-- **缓存键格式**: `IssuerURL + ":" + ClientID`
-- **缓存内容**: Provider、Verifier、OAuth2Config
-- **性能优势**: 避免每次请求都重新创建 Provider，减少网络开销
+## Dependencies
 
-### 协程安全
+- [github.com/coreos/go-oidc](https://github.com/coreos/go-oidc) — OIDC core
+- [github.com/gin-gonic/gin](https://github.com/gin-gonic/gin) — web framework
+- [golang.org/x/oauth2](https://golang.org/x/oauth2) — OAuth2 client
+- [github.com/golang-jwt/jwt/v5](https://github.com/golang-jwt/jwt) — JWT signing and verification
 
-- Provider 缓存使用 `sync.Map`，天然协程安全
-- `SyncMapStorage` 基于 `sync.Map` 实现
-- 所有状态管理均为无锁设计
+## Contributing
 
-### 扩展性
+Issues and pull requests are welcome.
 
-- **存储抽象**: 通过 `Storage` 接口支持任意存储后端
-- **处理器定制**: 可自定义错误和重定向处理逻辑
-- **Cookie 策略**: 支持多种 Cookie 安全配置
+## License
 
-## 依赖项
-
-- [github.com/coreos/go-oidc](https://github.com/coreos/go-oidc) - OIDC 核心实现
-- [github.com/gin-gonic/gin](https://github.com/gin-gonic/gin) - Web 框架
-- [golang.org/x/oauth2](https://golang.org/x/oauth2) - OAuth2 客户端
-- [github.com/golang-jwt/jwt/v5](https://github.com/golang-jwt/jwt) - JWT 支持
-
-## 许可证
-
-本项目采用 MIT 许可证。
-
-## 贡献
-
-欢迎提交 Issue 和 Pull Request！
-
-## 更新日志
-
-### v1.1.0
-- ✨ 新增 Bearer Token 认证支持
-- 📝 完善文档和测试用例
-- 🔧 优化配置验证逻辑
-
-### v1.0.0
-- 初始版本发布
-- 完整的 OIDC 认证流程支持
-- Provider 资源缓存机制
-- 协程安全的存储实现
-- JWT Cookie 支持
+[MIT](LICENSE) Copyright (c) 2026 wyicwx

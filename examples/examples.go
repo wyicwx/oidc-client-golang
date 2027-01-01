@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"time"
 
-	oidcclientgolang "git.nas.hexwoo.com/hexwoo/oidc-client-golang"
 	"github.com/gin-gonic/gin"
 	go_cache "github.com/patrickmn/go-cache"
+	oidcclientgolang "github.com/wyicwx/oidc-client-golang"
 )
 
 func main() {
