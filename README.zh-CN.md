@@ -5,7 +5,7 @@
 基于 [Gin](https://github.com/gin-gonic/gin) 的 OpenID Connect (OIDC) 认证中间件，为 Go Web 应用提供简单易用的 OAuth2 / OIDC 身份验证能力。
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/wyicwx/oidc-client-golang.svg)](https://pkg.go.dev/github.com/wyicwx/oidc-client-golang)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MITNC](https://img.shields.io/badge/License-MITNC--1.1-blue.svg)](LICENSE)
 
 ## 功能特性
 
@@ -353,4 +353,8 @@ go test -v -cover ./...
 
 ## 许可证
 
-[MIT](LICENSE) Copyright (c) 2026 wyicwx
+[MIT + No Capture License (MITNC-1.1)](LICENSE) — SPDX：`LicenseRef-MITNC-1.1`。
+
+MITNC 是 **source-available**（源码可见）许可证，并非 OSI 认证的开源许可证：条款基本与 MIT 一致，但额外**排除**了"捕获"（capture）本作品的实体（例如在公开第三方作品上训练通用/基础 AI 模型、却不向公众开放同等能力的组织）。被排除方不得使用本仓库的任何授权。完整条款见 [LICENSE](LICENSE)。
+
+Copyright © 2026 wyicwx。

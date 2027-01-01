@@ -5,7 +5,7 @@
 OpenID Connect (OIDC) authentication middleware for [Gin](https://github.com/gin-gonic/gin), providing straightforward OAuth2 / OIDC authentication for Go web applications.
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/wyicwx/oidc-client-golang.svg)](https://pkg.go.dev/github.com/wyicwx/oidc-client-golang)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MITNC](https://img.shields.io/badge/License-MITNC--1.1-blue.svg)](LICENSE)
 
 ## Features
 
@@ -353,4 +353,8 @@ Issues and pull requests are welcome.
 
 ## License
 
-[MIT](LICENSE) Copyright (c) 2026 wyicwx
+[MIT + No Capture License (MITNC-1.1)](LICENSE) — SPDX: `LicenseRef-MITNC-1.1`.
+
+MITNC is a **source-available** license, not an OSI-approved open-source license: its terms are essentially MIT, but it additionally **excludes** entities that "capture" the work (e.g. organizations that train general-purpose/foundation AI models on publicly available third-party works while withholding equivalent capabilities from the public). Excluded parties receive no license to this repository. See [LICENSE](LICENSE) for the full terms.
+
+Copyright © 2026 wyicwx.
